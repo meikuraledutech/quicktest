@@ -34,7 +34,7 @@ export function sameValue(a: Json, b: Json, anyOrder = false): boolean {
 }
 
 /** Runs the cases in order. Skips the rest once the code itself turns out broken, or a case
- *  times out: the others would most likely be stuck too, at several seconds each. */
+ *  times out or crashes Python: the others would most likely do the same, at several seconds each. */
 export async function judge(question: Question, code: string, cases: TestCase[], runCase: RunCase): Promise<CaseOutcome[]> {
   const outcomes: CaseOutcome[] = [];
   let stuck = false;
@@ -47,6 +47,11 @@ export async function judge(question: Question, code: string, cases: TestCase[],
     if (run.kind === "timeout") {
       stuck = true;
       outcomes.push({ status: "timeout", stdout: "" });
+      continue;
+    }
+    if (run.kind === "crashed") {
+      stuck = true;
+      outcomes.push({ status: "error", error: `Your code made Python stop working: ${run.message}`, stdout: "" });
       continue;
     }
     const { value, error, codeError, stdout } = run.reply;

@@ -113,3 +113,9 @@ it("searches all the notes", () => {
   expect(searchNotes("STACK pop")[0]).toContain("stack.pop()");
   expect(searchNotes("zzz")).toEqual([]);
 });
+
+it("fails code that crashes Python, without trying its other tests", async () => {
+  const crashed = await judge(QUESTIONS[0], "", QUESTIONS[0].tests, async () => ({ kind: "crashed", message: "stack" }));
+  expect(crashed.map((o) => o.status)).toEqual(["error", "skipped"]);
+  expect(firstError(crashed)).toContain("made Python stop working: stack");
+});

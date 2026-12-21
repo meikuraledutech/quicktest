@@ -6,9 +6,9 @@ import type { CaseReply, CaseRequest, WorkerMessage } from "./protocol";
 const CASE_LIMIT_MS = 5000;
 const START_LIMIT_MS = 60_000;
 
-export type CaseRun = { kind: "done"; reply: CaseReply } | { kind: "timeout" };
+export type CaseRun = { kind: "done"; reply: CaseReply } | { kind: "timeout" } | { kind: "crashed"; message: string };
 
-/** Python itself broke or didn't start: an app problem, never the student's mark. */
+/** Python didn't start: an app problem, never the student's mark. */
 export class PythonUnavailable extends Error {}
 
 let worker: Worker | null = null;
@@ -47,15 +47,18 @@ export function startPython(): Promise<Worker> {
 async function send(request: Omit<CaseRequest, "id">): Promise<CaseRun> {
   const w = await startPython();
   const id = ++nextId;
-  return new Promise((resolve, reject) => {
-    const crash = (message: string) => {
+  return new Promise((resolve) => {
+    const replacePython = () => {
       clearTimeout(timer);
       stop();
-      reject(new PythonUnavailable(message));
+      startPython().catch(() => {}); // reported by the next case that needs it
+    };
+    const crash = (message: string) => {
+      replacePython();
+      resolve({ kind: "crashed", message });
     };
     const timer = setTimeout(() => {
-      stop();
-      startPython().catch(() => {}); // reported by the next case that needs it
+      replacePython();
       resolve({ kind: "timeout" });
     }, CASE_LIMIT_MS);
     w.onerror = (e) => crash(e.message || "Python stopped working");
@@ -69,9 +72,15 @@ async function send(request: Omit<CaseRequest, "id">): Promise<CaseRun> {
   });
 }
 
+/** A crash gets one more try on a fresh Python, in case an earlier case broke the old one. */
+async function sendTwice(request: Omit<CaseRequest, "id">): Promise<CaseRun> {
+  const run = await send(request);
+  return run.kind === "crashed" ? send(request) : run;
+}
+
 /** Runs one case. Cases queue up, so grading can start while a check is still going. */
 export function runCase(request: Omit<CaseRequest, "id">): Promise<CaseRun> {
-  const run = queue.then(() => send(request));
+  const run = queue.then(() => sendTwice(request));
   queue = run.catch(() => {});
   return run;
 }
