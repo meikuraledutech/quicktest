@@ -1,0 +1,77 @@
+// Main-thread side of the Python worker. Python can't be interrupted from inside a stuck
+// loop, so a case that runs too long has its worker terminated and a fresh one started.
+
+import type { CaseReply, CaseRequest, WorkerMessage } from "./protocol";
+
+const CASE_LIMIT_MS = 5000;
+const START_LIMIT_MS = 60_000;
+
+export type CaseRun = { kind: "done"; reply: CaseReply } | { kind: "timeout" };
+
+/** Python itself broke or didn't start: an app problem, never the student's mark. */
+export class PythonUnavailable extends Error {}
+
+let worker: Worker | null = null;
+let ready: Promise<Worker> | null = null;
+let queue: Promise<unknown> = Promise.resolve();
+let nextId = 0;
+
+function stop() {
+  worker?.terminate();
+  worker = null;
+  ready = null;
+}
+
+/** Starts Python if it isn't running. Call early: loading takes a moment. */
+export function startPython(): Promise<Worker> {
+  ready ??= new Promise<Worker>((resolve, reject) => {
+    const w = new Worker(new URL("./python.worker.ts", import.meta.url), { type: "module" });
+    worker = w;
+    const fail = (message: string) => {
+      clearTimeout(timer);
+      stop(); // so the next call tries again
+      reject(new PythonUnavailable(message));
+    };
+    const timer = setTimeout(() => fail("Python took too long to start"), START_LIMIT_MS);
+    w.onerror = (e) => fail(e.message || "Python failed to start");
+    w.onmessage = ({ data }: MessageEvent<WorkerMessage>) => {
+      if (data.type === "ready") {
+        clearTimeout(timer);
+        resolve(w);
+      } else if (data.type === "failed") fail(data.message);
+    };
+  });
+  return ready;
+}
+
+async function send(request: Omit<CaseRequest, "id">): Promise<CaseRun> {
+  const w = await startPython();
+  const id = ++nextId;
+  return new Promise((resolve, reject) => {
+    const crash = (message: string) => {
+      clearTimeout(timer);
+      stop();
+      reject(new PythonUnavailable(message));
+    };
+    const timer = setTimeout(() => {
+      stop();
+      startPython().catch(() => {}); // reported by the next case that needs it
+      resolve({ kind: "timeout" });
+    }, CASE_LIMIT_MS);
+    w.onerror = (e) => crash(e.message || "Python stopped working");
+    w.onmessage = ({ data }: MessageEvent<WorkerMessage>) => {
+      if (data.type === "result" && data.id === id) {
+        clearTimeout(timer);
+        resolve({ kind: "done", reply: data.reply });
+      } else if (data.type === "crashed" && data.id === id) crash(data.message);
+    };
+    w.postMessage({ id, ...request } satisfies CaseRequest);
+  });
+}
+
+/** Runs one case. Cases queue up, so grading can start while a check is still going. */
+export function runCase(request: Omit<CaseRequest, "id">): Promise<CaseRun> {
+  const run = queue.then(() => send(request));
+  queue = run.catch(() => {});
+  return run;
+}

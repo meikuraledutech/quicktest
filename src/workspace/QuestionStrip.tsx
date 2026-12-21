@@ -1,0 +1,40 @@
+import { CheckIcon } from "@phosphor-icons/react";
+import { QUESTIONS } from "@/content/test";
+import { openQuestion, useTest } from "@/test/store";
+import { cn } from "@/lib/utils";
+
+const LABEL = { solved: "done", tried: "started", none: "not started" };
+
+export function QuestionStrip() {
+  const currentId = useTest((s) => s.currentId);
+  const status = useTest((s) => s.status);
+  return (
+    <nav aria-label="Questions" className="flex w-12 shrink-0 flex-col items-center gap-1 overflow-y-auto border-r py-2">
+      {QUESTIONS.map((q, i) => {
+        const state = status[q.id] ?? "none";
+        const current = q.id === currentId;
+        const label = `${i + 1}. ${q.title}, ${LABEL[state]}`;
+        return (
+          <button
+            key={q.id}
+            type="button"
+            title={label}
+            aria-label={label}
+            aria-current={current || undefined}
+            onClick={() => openQuestion(q.id)}
+            className={cn(
+              "relative flex size-9 shrink-0 cursor-pointer items-center justify-center text-sm tabular-nums outline-none hover:bg-muted focus-visible:ring-1 focus-visible:ring-ring",
+              state === "none" && "text-muted-foreground",
+              state === "solved" && "text-primary dark:text-sidebar-primary",
+              current && "bg-primary text-primary-foreground hover:bg-primary dark:text-primary-foreground",
+            )}
+          >
+            {i + 1}
+            {state === "solved" && <CheckIcon weight="bold" className="absolute top-1 right-1 size-2.5" />}
+            {state === "tried" && <span className="absolute top-1.5 right-1.5 size-1.5 rounded-full bg-current" />}
+          </button>
+        );
+      })}
+    </nav>
+  );
+}

@@ -1,0 +1,273 @@
+import { createStore, useSelector } from "@tanstack/react-store";
+import { QUESTIONS, TEST } from "@/content/test";
+import type { Question } from "@/content/types";
+import { runCase } from "@/python/runner";
+import { examMode } from "@/guard/examMode";
+import { movedHere } from "@/lib/savedState";
+import { NO_WARNINGS, type LeaveType, type WarningCounts, type WarningType } from "@/guard/warningTypes";
+import { cleanRoll, setStudent, student } from "@/student/student";
+import { retypeLeave, type HistoryEvent } from "./history";
+import { countPassed, firstError, judge, type CaseOutcome } from "./judge";
+
+export interface Output {
+  /** The code crashed or got stuck: shown alone, with no tests. */
+  error?: string;
+  tests: CaseOutcome[];
+  /** Only after Check, and only the count: hidden tests stay hidden. */
+  hidden?: { passed: number; total: number };
+}
+
+export interface Score {
+  passed: number;
+  total: number;
+}
+
+interface TestState {
+  phase: "start" | "running" | "grading" | "done";
+  /** Clock time the test ends, so closing the app doesn't pause it. */
+  endsAt: number;
+  currentId: string;
+  code: Record<string, string>;
+  /** "solved": the code as it is now passed every test. */
+  status: Partial<Record<string, "tried" | "solved">>;
+  scores: Record<string, Score>;
+  warnings: WarningCounts;
+  /** Everything that happened, with times. Idle and away time are added up from this. */
+  history: HistoryEvent[];
+  /** Last sign of activity, to within a few seconds. */
+  lastActive: number;
+  /** Set while the student is away: since when, and how they left. */
+  away: { since: number; type: LeaveType } | null;
+  /** The warning about leaving that is open. */
+  openWarning: LeaveType | null;
+  // Below: not saved.
+  outputs: Record<string, Output>;
+  busy: "run" | "check" | null;
+  /** Python itself failed. */
+  problem: string | null;
+}
+
+const fresh: TestState = {
+  phase: "start",
+  endsAt: 0,
+  currentId: QUESTIONS[0].id,
+  code: {},
+  status: {},
+  scores: {},
+  warnings: NO_WARNINGS,
+  history: [],
+  lastActive: 0,
+  away: null,
+  openWarning: null,
+  outputs: {},
+  busy: null,
+  problem: null,
+};
+
+/** Each student's attempt is saved apart, so sharing a computer is safe. */
+const saveName = (roll: string) => `quicktest.attempt.${roll}`;
+
+function load(roll: string | null): TestState {
+  try {
+    const saved = JSON.parse((roll && localStorage.getItem(saveName(roll))) || "{}") as Partial<TestState>;
+    return { ...fresh, ...saved };
+  } catch {
+    return fresh;
+  }
+}
+
+/** Opening the app in the middle of a test means it was closed or reloaded. That may have
+ *  been counted as leaving already, just before it closed: then only the type changes. */
+export function afterReopening(state: TestState): TestState {
+  if (state.phase !== "running") return state;
+  const warnings = { ...state.warnings, closed: state.warnings.closed + 1 };
+  if (state.away) warnings[state.away.type]--;
+  const since = state.away?.since ?? (state.lastActive || Date.now());
+  const history: HistoryEvent[] = state.away
+    ? retypeLeave(state.history, since, "closed")
+    : [...state.history, { at: since, type: "closed" }];
+  return { ...state, warnings, history, away: { since, type: "closed" }, openWarning: "closed" };
+}
+
+const opened = load(student.state.roll);
+export const test = createStore<TestState>(examMode.state && !movedHere ? afterReopening(opened) : opened);
+
+function save() {
+  const { roll } = student.state;
+  const { outputs: _outputs, busy: _busy, problem: _problem, ...saved } = test.state;
+  if (roll) localStorage.setItem(saveName(roll), JSON.stringify(saved));
+}
+save();
+test.subscribe(save);
+
+export const useTest = <T>(selector: (state: TestState) => T) => useSelector(test, selector);
+
+const get = () => test.state;
+function set(change: Partial<TestState> | ((state: TestState) => Partial<TestState>)) {
+  test.setState((state) => ({ ...state, ...(typeof change === "function" ? change(state) : change) }));
+}
+
+export const findQuestion = (id: string): Question => QUESTIONS.find((q) => q.id === id) ?? QUESTIONS[0];
+export const codeFor = (state: Pick<TestState, "code">, question: Question) => state.code[question.id] ?? question.starter;
+
+/** Opens the student's saved attempt, or a new one. */
+export function signIn(text: string) {
+  const roll = cleanRoll(text);
+  const attempt = load(roll);
+  setStudent(roll); // first, so the attempt is saved under this student
+  set(attempt);
+  record({ type: "signedIn" });
+}
+
+export function signOut() {
+  record({ type: "signedOut" });
+  setStudent(null);
+}
+
+/** Now, but never past the end of the test: the app may have been closed when time ran out. */
+const testClock = () => Math.min(Date.now(), get().endsAt);
+
+function record(event: Omit<HistoryEvent, "at">, at = Date.now()) {
+  set((s) => ({ history: [...s.history, { at, ...event }] }));
+}
+
+const IDLE_MS = TEST.idleAfterMinutes * 60_000;
+/** Activity is noted at most this often, since each note is saved. */
+const NOTE_EVERY_MS = 5000;
+
+/** Writes down the idle spell that is ending now, if there was one. */
+function endIdle() {
+  const { phase, away, lastActive } = get();
+  const ms = testClock() - lastActive;
+  if (phase === "running" && !away && ms >= IDLE_MS) record({ type: "idle", ms }, lastActive);
+}
+
+/** A key, click, scroll or mouse movement. */
+export function noteActivity() {
+  const { phase, away, lastActive } = get();
+  if (phase !== "running" || away || Date.now() - lastActive < NOTE_EVERY_MS) return;
+  endIdle();
+  set({ lastActive: Date.now() });
+}
+
+const addWarning = (warnings: WarningCounts, type: WarningType) => ({ ...warnings, [type]: warnings[type] + 1 });
+
+/** Switching tab makes the browser report both a lost focus and a hidden page, moments apart. */
+const SAME_SWITCH_MS = 500;
+
+/** The student left the test window. Counts once until they come back. */
+export function leave(type: "tab" | "window") {
+  const { phase, away, warnings } = get();
+  if (phase !== "running") return;
+  if (!away) {
+    endIdle();
+    const since = Date.now();
+    record({ type }, since);
+    set({ away: { since, type }, warnings: addWarning(warnings, type), openWarning: type });
+  } else if (type === "tab" && away.type === "window" && Date.now() - away.since < SAME_SWITCH_MS) {
+    const counts = addWarning(warnings, "tab");
+    set((s) => ({
+      away: { ...away, type },
+      warnings: { ...counts, window: counts.window - 1 },
+      openWarning: type,
+      history: retypeLeave(s.history, away.since, type),
+    }));
+  }
+}
+
+export function comeBack() {
+  const { away } = get();
+  if (!away) return;
+  const at = testClock();
+  record({ type: "returned", ms: Math.max(0, at - away.since) }, at);
+  set({ away: null, lastActive: at });
+}
+
+export const closeWarning = () => set({ openWarning: null });
+export function recordBlocked(type: "copy" | "paste") {
+  set((s) => ({ warnings: addWarning(s.warnings, type) }));
+  record({ type });
+}
+
+export function startTest() {
+  const now = Date.now();
+  set({ phase: "running", endsAt: now + TEST.minutes * 60_000, lastActive: now });
+  record({ type: "started" }, now);
+  record({ type: "opened", questionId: get().currentId }, now);
+}
+
+export function openQuestion(id: string) {
+  if (id === get().currentId) return;
+  set({ currentId: id, problem: null });
+  record({ type: "opened", questionId: id });
+}
+
+export function setCode(id: string, code: string) {
+  if (code === codeFor(get(), findQuestion(id))) return;
+  set((s) => ({ code: { ...s.code, [id]: code }, status: { ...s.status, [id]: "tried" } }));
+}
+
+/** Run: the visible tests. Check: those, then the hidden ones. */
+export async function runCurrent(kind: "run" | "check") {
+  const state = get();
+  if (state.busy || state.phase !== "running") return;
+  const question = findQuestion(state.currentId);
+  const code = codeFor(state, question);
+  set({ busy: kind, problem: null });
+  try {
+    const tests = await judge(question, code, question.tests, runCase);
+    const error = firstError(tests);
+    const output: Output = error ? { error, tests: [] } : { tests };
+    if (kind === "check" && !error) {
+      const hidden = await judge(question, code, question.hiddenTests, runCase);
+      output.hidden = { passed: countPassed(hidden), total: hidden.length };
+      const solved = countPassed(tests) === tests.length && output.hidden.passed === hidden.length;
+      // Edited while the check was running? Then this result is for older code.
+      if (codeFor(get(), question) === code) {
+        set((s) => ({ status: { ...s.status, [question.id]: solved ? "solved" : "tried" } }));
+      }
+    }
+    set((s) => ({ outputs: { ...s.outputs, [question.id]: output } }));
+    if (get().phase === "running") {
+      const passed = countPassed(tests) + (output.hidden?.passed ?? 0);
+      const total = tests.length + (output.hidden?.total ?? 0);
+      record({ type: kind === "run" ? "ran" : "checked", questionId: question.id, result: error ? "error" : `${passed} of ${total} tests passed` });
+    }
+  } catch (e) {
+    set({ problem: e instanceof Error ? e.message : String(e) });
+  } finally {
+    set({ busy: null });
+  }
+}
+
+export function submitTest(type: "submitted" | "timeUp") {
+  if (get().phase !== "running") return;
+  comeBack(); // time ran out while they were away
+  endIdle();
+  record({ type }, testClock());
+  set({ phase: "grading", openWarning: null, problem: null });
+}
+
+let grading = false;
+
+/** Marks every question from its final code. Also resumes if the app closed while grading. */
+export async function gradeTest() {
+  if (grading || get().phase !== "grading") return;
+  grading = true;
+  set({ problem: null });
+  try {
+    const scores: Record<string, Score> = {};
+    for (const question of QUESTIONS) {
+      const cases = [...question.tests, ...question.hiddenTests];
+      const code = codeFor(get(), question);
+      // Untouched starter code scores nothing, whatever it happens to return.
+      const passed = code === question.starter ? 0 : countPassed(await judge(question, code, cases, runCase));
+      scores[question.id] = { passed, total: cases.length };
+    }
+    set({ scores, phase: "done" });
+  } catch (e) {
+    set({ problem: e instanceof Error ? e.message : String(e) });
+  } finally {
+    grading = false;
+  }
+}
