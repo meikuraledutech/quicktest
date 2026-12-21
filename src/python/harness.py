@@ -58,7 +58,7 @@ def run_case(code, method, args_json):
     loaded = False
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
         try:
-            # A fresh namespace per case, so nothing carries over between tests.
+            # A fresh namespace per case. Imported modules do carry over, until runner.ts replaces Python.
             space = {"__name__": "__main__", "input": _no_input}
             exec(compile(code, FILE, "exec"), space)
             if not isinstance(space.get("Solution"), type):

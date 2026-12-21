@@ -216,6 +216,11 @@ export function resetCode(id: string) {
   record({ type: "reset", questionId: id });
 }
 
+let checks = 0;
+
+/** Runs cases in a Python of their own. See `session` in runner.ts. */
+const inSession = (session: string) => (request: Omit<Parameters<typeof runCase>[0], "session">) => runCase({ ...request, session });
+
 /** Run: the visible tests. Check: those, then the hidden ones. */
 export async function runCurrent(kind: "run" | "check") {
   const state = get();
@@ -223,12 +228,14 @@ export async function runCurrent(kind: "run" | "check") {
   const question = findQuestion(state.currentId);
   const code = codeFor(state, question);
   set({ busy: kind, problem: null });
+  // Nothing from a check may reach a later run, which shows what the code prints.
+  const run = inSession(kind === "run" ? "run" : `check ${++checks}`);
   try {
-    const tests = await judge(question, code, question.tests, runCase);
+    const tests = await judge(question, code, question.tests, run);
     const error = firstError(tests);
     const output: Output = error ? { error, tests: [] } : { tests };
     if (kind === "check" && !error) {
-      const hidden = await judge(question, code, question.hiddenTests, runCase);
+      const hidden = await judge(question, code, question.hiddenTests, run);
       output.hidden = { passed: countPassed(hidden), total: hidden.length };
       const solved = countPassed(tests) === tests.length && output.hidden.passed === hidden.length;
       // Edited while the check was running? Then this result is for older code.
@@ -270,7 +277,7 @@ export async function gradeTest() {
       const cases = [...question.tests, ...question.hiddenTests];
       const code = codeFor(get(), question);
       // Untouched starter code scores nothing, whatever it happens to return.
-      const passed = code === question.starter ? 0 : countPassed(await judge(question, code, cases, runCase));
+      const passed = code === question.starter ? 0 : countPassed(await judge(question, code, cases, inSession(`marking ${question.id}`)));
       scores[question.id] = { passed, total: cases.length };
     }
     set({ scores, phase: "done" });

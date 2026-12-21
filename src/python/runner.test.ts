@@ -32,7 +32,7 @@ beforeEach(async () => {
   runner = await import("./runner");
 });
 
-const request = (code: string) => ({ code, method: "f", args: "[]" });
+const request = (code: string, session = "run") => ({ code, method: "f", args: "[]", session });
 
 it("reports code that crashes Python, and runs the next case", async () => {
   expect(await runner.runCase(request("crash"))).toEqual({ kind: "crashed", message: "stack" });
@@ -49,4 +49,16 @@ it("fails, instead of blaming the code, when Python can't start", async () => {
   await expect(runner.runCase(request("fine"))).rejects.toThrow("no wasm");
   FakeWorker.starts = true;
   expect(await runner.runCase(request("fine"))).toMatchObject({ kind: "done" });
+});
+
+it("gives each session a Python of its own", async () => {
+  await runner.startPython(); // started early, and used by the first session
+  await runner.runCase(request("fine", "run"));
+  await runner.runCase(request("fine", "run"));
+  expect(FakeWorker.made).toBe(1);
+  await runner.runCase(request("fine", "check 1"));
+  await runner.runCase(request("fine", "check 1"));
+  expect(FakeWorker.made).toBe(2);
+  await runner.runCase(request("fine", "run"));
+  expect(FakeWorker.made).toBe(3);
 });

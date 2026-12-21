@@ -13,6 +13,8 @@ export class PythonUnavailable extends Error {}
 
 let worker: Worker | null = null;
 let ready: Promise<Worker> | null = null;
+/** The session that has used this worker. null: nobody yet. */
+let usedBy: string | null = null;
 let queue: Promise<unknown> = Promise.resolve();
 let nextId = 0;
 
@@ -20,6 +22,7 @@ function stop() {
   worker?.terminate();
   worker = null;
   ready = null;
+  usedBy = null;
 }
 
 /** Starts Python if it isn't running. Call early: loading takes a moment. */
@@ -44,8 +47,16 @@ export function startPython(): Promise<Worker> {
   return ready;
 }
 
-async function send(request: Omit<CaseRequest, "id">): Promise<CaseRun> {
+interface Case extends Omit<CaseRequest, "id"> {
+  /** Cases share a Python only within a session: student code can leave things behind in it, such
+   *  as the hidden inputs it was given, or a changed `json` module. */
+  session: string;
+}
+
+async function send({ session, ...request }: Case): Promise<CaseRun> {
+  if (usedBy !== null && usedBy !== session) stop();
   const w = await startPython();
+  usedBy = session;
   const id = ++nextId;
   return new Promise((resolve) => {
     const replacePython = () => {
@@ -73,13 +84,13 @@ async function send(request: Omit<CaseRequest, "id">): Promise<CaseRun> {
 }
 
 /** A crash gets one more try on a fresh Python, in case an earlier case broke the old one. */
-async function sendTwice(request: Omit<CaseRequest, "id">): Promise<CaseRun> {
+async function sendTwice(request: Case): Promise<CaseRun> {
   const run = await send(request);
   return run.kind === "crashed" ? send(request) : run;
 }
 
 /** Runs one case. Cases queue up, so grading can start while a check is still going. */
-export function runCase(request: Omit<CaseRequest, "id">): Promise<CaseRun> {
+export function runCase(request: Case): Promise<CaseRun> {
   const run = queue.then(() => sendTwice(request));
   queue = run.catch(() => {});
   return run;
