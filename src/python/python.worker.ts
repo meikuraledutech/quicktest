@@ -1,6 +1,7 @@
 // Runs Python (Pyodide) off the main thread, so student code can't freeze the window.
 // runner.ts terminates this worker when a case takes too long.
 
+import { closeOff } from "./closeOff";
 import harnessSource from "./harness.py?raw";
 import type { CaseReply, CaseRequest, WorkerMessage } from "./protocol";
 
@@ -9,6 +10,9 @@ const scope = self as unknown as {
   postMessage(message: WorkerMessage): void;
   onmessage: ((event: MessageEvent<CaseRequest>) => void) | null;
 };
+
+/** Kept here, because closeOff takes it from student code. */
+const post = scope.postMessage.bind(scope) as (message: WorkerMessage) => void;
 
 const PYODIDE_URL = new URL(`${import.meta.env.BASE_URL}pyodide/`, scope.location.href).href;
 
@@ -20,12 +24,14 @@ async function start(): Promise<RunCase> {
   const py = await loadPyodide({ indexURL: PYODIDE_URL });
   const space = py.toPy({ __name__: "harness" });
   py.runPython(harnessSource, { globals: space });
-  scope.postMessage({ type: "ready" });
-  return space.get("run_case") as RunCase;
+  const runCase = space.get("run_case") as RunCase;
+  closeOff(globalThis);
+  post({ type: "ready" });
+  return runCase;
 }
 
 const ready = start();
-ready.catch((e: unknown) => scope.postMessage({ type: "failed", message: String(e) }));
+ready.catch((e: unknown) => post({ type: "failed", message: String(e) }));
 
 scope.onmessage = async ({ data }) => {
   let runCase: RunCase;
@@ -36,8 +42,8 @@ scope.onmessage = async ({ data }) => {
   }
   try {
     const reply = JSON.parse(runCase(data.code, data.method, data.args)) as CaseReply;
-    scope.postMessage({ type: "result", id: data.id, reply });
+    post({ type: "result", id: data.id, reply });
   } catch (e) {
-    scope.postMessage({ type: "crashed", id: data.id, message: String(e) });
+    post({ type: "crashed", id: data.id, message: String(e) });
   }
 };
