@@ -207,6 +207,15 @@ export function setCode(id: string, code: string) {
   set((s) => ({ code: { ...s.code, [id]: code }, status: { ...s.status, [id]: "tried" } }));
 }
 
+/** Back to the question's template, as if it was never tried. */
+export function resetCode(id: string) {
+  const { phase, busy, code, status, outputs } = get();
+  if (phase !== "running" || busy) return;
+  const without = <T>(entries: Record<string, T>) => Object.fromEntries(Object.entries(entries).filter(([key]) => key !== id));
+  set({ code: without(code), status: without(status), outputs: without(outputs), problem: null });
+  record({ type: "reset", questionId: id });
+}
+
 /** Run: the visible tests. Check: those, then the hidden ones. */
 export async function runCurrent(kind: "run" | "check") {
   const state = get();

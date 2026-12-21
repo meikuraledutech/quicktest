@@ -20,6 +20,8 @@ function describe({ type, ms = 0, questionId, result }: HistoryEvent): string {
       return `Ran question ${number}: ${result}`;
     case "checked":
       return `Checked question ${number}: ${result}`;
+    case "reset":
+      return `Reset the code of question ${number}`;
     case "returned":
       return `Came back after ${duration(ms)}`;
     case "idle":

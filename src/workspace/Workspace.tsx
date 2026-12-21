@@ -14,6 +14,7 @@ import { NotesPanel } from "./NotesPanel";
 import { OutputPanel } from "./OutputPanel";
 import { QuestionPanel } from "./QuestionPanel";
 import { QuestionStrip } from "./QuestionStrip";
+import { ResetCode } from "./ResetCode";
 import { TopBar } from "./TopBar";
 
 const CLOSED_NOTES_PX = 40;
@@ -76,6 +77,7 @@ export function Workspace() {
                 <section aria-label="Code" className="flex h-full flex-col">
                   <div className="flex h-10 shrink-0 items-center gap-2 border-b pr-2 pl-4 text-sm">
                     <h2 className="mr-auto font-medium">main.py</h2>
+                    <ResetCode question={question} />
                     <Button variant="outline" size="sm" disabled={busy !== null} onClick={() => void runCurrent("run")} title="⌘Enter or Ctrl+Enter">
                       <PlayIcon /> Run
                     </Button>

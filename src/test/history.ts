@@ -9,6 +9,7 @@ export interface HistoryEvent {
     | "opened"
     | "ran"
     | "checked"
+    | "reset"
     | WarningType
     | "returned"
     | "idle"

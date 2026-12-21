@@ -111,3 +111,22 @@ it("stops counting when the test ends, even if the app was closed or left idle",
   store.submitTest("timeUp");
   expect(summarize(store.test.state.history)).toMatchObject({ totalMs: 45 * MIN, idleMs: 5 * MIN, awayMs: 40 * MIN });
 });
+
+it("resets one question to its template, and leaves the others", () => {
+  store.signIn("h08");
+  store.startTest();
+  const { currentId } = store.test.state;
+  const question = store.findQuestion(currentId);
+  store.setCode(currentId, "mine");
+  store.setCode("another", "kept");
+  store.resetCode(currentId);
+  const { state } = store.test;
+  expect(store.codeFor(state, question)).toBe(question.starter);
+  expect(state.status[currentId]).toBeUndefined();
+  expect(state.code.another).toBe("kept");
+  expect(state.history[state.history.length - 1]).toMatchObject({ type: "reset", questionId: currentId });
+  store.submitTest("submitted");
+  store.setCode(currentId, "mine");
+  store.resetCode(currentId); // too late
+  expect(store.test.state.code[currentId]).toBe("mine");
+});
