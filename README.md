@@ -149,6 +149,10 @@ To let someone in:
 
 An `@meikuraledutech.in` email can be shortened when signing in: `staff` means `staff@meikuraledutech.in`.
 
+**View report** shows findings, charts and a ranked list of students for one test, to present or save as a PDF. It covers finished tests unless you choose otherwise, and the student list can be hidden before showing it to others.
+
+**Download CSV** saves the students in the list as a file that opens in Excel or Google Sheets. It has their times, warnings and the result of each question. Search first to get only some of them.
+
 Nothing deletes old progress. Remove rows from all three tables when you no longer need them.
 
 To use your own Appwrite project, also change the address in `src/test/report.ts` and in `connect-src`, and the project in `staff/src/backend.ts`.

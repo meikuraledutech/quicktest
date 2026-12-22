@@ -1,2 +1,31 @@
 @import "../../src/index.css";
 @source "../../src";
+
+/* The report's charts. Told apart by people who are colour-blind too, in both themes. */
+:root {
+  --viz-solved: #257de0;
+  --viz-started: #f47230;
+  --viz-untouched: oklch(0.87 0 0);
+}
+.dark {
+  --viz-solved: #338ced;
+  --viz-started: #e76624;
+  --viz-untouched: oklch(0.4 0 0);
+}
+
+/* On paper: always light, and with the bars' colours, which browsers leave out by default. */
+@media print {
+  @page { margin: 14mm; }
+  .report { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  html.dark {
+    color-scheme: light !important;
+    --background: #fff;
+    --foreground: oklch(0.145 0 0);
+    --muted: oklch(0.97 0 0);
+    --muted-foreground: oklch(0.5 0 0);
+    --border: oklch(0.922 0 0);
+    --viz-solved: #257de0;
+    --viz-started: #f47230;
+    --viz-untouched: oklch(0.87 0 0);
+  }
+}

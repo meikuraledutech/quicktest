@@ -67,10 +67,14 @@ export function watchProgress(onRow: (row: ProgressRow) => void, onOpen: () => v
   };
 }
 
-export async function questionTitles(): Promise<Record<string, string>> {
+export const questionTitles = () => titlesIn("questions");
+export const testTitles = () => titlesIn("tests");
+
+/** Titles by row id. */
+async function titlesIn(tableId: "questions" | "tests"): Promise<Record<string, string>> {
   const { rows } = await tables.listRows({
     databaseId: DATABASE,
-    tableId: "questions",
+    tableId,
     queries: [Query.select(["$id", "title"]), Query.limit(500)],
   });
   return Object.fromEntries(rows.map((row) => [row.$id, (row as unknown as { title: string }).title]));

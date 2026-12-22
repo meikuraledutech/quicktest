@@ -6,8 +6,10 @@ import { duration } from "@/test/history";
 import type { ReportDetails } from "@/test/report";
 import { ThemeButton } from "@/theme/ThemeButton";
 import { message } from "./App";
-import { listProgress, questionTitles, watchProgress, type ProgressRow } from "./backend";
+import { listProgress, questionTitles, testTitles, watchProgress, type ProgressRow } from "./backend";
+import { downloadReport } from "./csv";
 import { live, STATUS_LABELS, type Live, type Status } from "./live";
+import { ReportPage } from "./ReportPage";
 import { StudentPanel, type PanelView } from "./StudentPanel";
 
 /** In case a live update was missed. */
@@ -109,6 +111,8 @@ export function Progress({ onSignOut }: { onSignOut: () => void }) {
   const { rows, loaded, problem } = useRows(everything);
   const clock = useClock();
   const [titles, setTitles] = useState<Record<string, string>>({});
+  const [tests, setTests] = useState<Record<string, string>>({});
+  const [reporting, setReporting] = useState(false);
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<Sort>("roll");
   const [openId, setOpenId] = useState<string | null>(null);
@@ -118,7 +122,11 @@ export function Progress({ onSignOut }: { onSignOut: () => void }) {
     setView(view);
   };
 
-  useEffect(() => void questionTitles().then(setTitles, () => {}), []); // ids are shown without them
+  // Ids are shown without them.
+  useEffect(() => {
+    void questionTitles().then(setTitles, () => {});
+    void testTitles().then(setTests, () => {});
+  }, []);
 
   const students = useMemo(
     () =>
@@ -135,6 +143,8 @@ export function Progress({ onSignOut }: { onSignOut: () => void }) {
   const open = students.find((s) => s.row.$id === openId);
   const cell = "px-3 py-2 text-left";
   const number = "px-3 py-2 text-right tabular-nums whitespace-nowrap";
+
+  if (reporting) return <ReportPage students={students} titles={titles} tests={tests} onClose={() => setReporting(false)} />;
 
   return (
     <div className="flex h-screen flex-col text-sm">
@@ -173,6 +183,14 @@ export function Progress({ onSignOut }: { onSignOut: () => void }) {
               <input type="checkbox" checked={everything} onChange={(e) => setEverything(e.target.checked)} />
               Include tests started over a day ago
             </label>
+            <div className="ml-auto flex gap-2">
+              <Button variant="outline" disabled={shown.length === 0} onClick={() => downloadReport(shown, titles)}>
+                Download CSV
+              </Button>
+              <Button disabled={students.length === 0} onClick={() => setReporting(true)}>
+                View report
+              </Button>
+            </div>
           </div>
           <table className="w-full border-y">
             <thead className="bg-muted text-muted-foreground">
