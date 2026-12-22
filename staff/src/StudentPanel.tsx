@@ -5,7 +5,7 @@ import { WarningList } from "@/guard/WarningList";
 import { duration } from "@/test/history";
 import { message } from "./App";
 import { readCode } from "./backend";
-import { StatusText, type Student } from "./Progress";
+import { clockTime, dateTime, StatusText, type Student } from "./Progress";
 
 /** The app sends the code at most this often. */
 const CODE_EVERY_MS = 30_000;
@@ -30,6 +30,15 @@ export function StudentPanel({ student, titles, onClose }: { student: Student; t
     return () => clearInterval(timer);
   }, [row.$id, row.phase]);
 
+  const startedAt = Date.parse(row.startedAt);
+  /** Compared with the start, so it's right even if the student's clock isn't. */
+  function solveTime(id: string) {
+    const at = details.solvedAt?.[id];
+    const score = details.scores[id];
+    const solved = score ? score.passed === score.total : details.status[id] === "solved";
+    return at !== undefined && solved ? `${clockTime(at)}, ${duration(at - startedAt)} after starting` : null;
+  }
+
   function result(id: string) {
     const score = details.scores[id];
     if (score) return `${score.passed} of ${score.total} tests passed`;
@@ -52,7 +61,15 @@ export function StudentPanel({ student, titles, onClose }: { student: Student; t
       <div className="flex-1 space-y-6 overflow-y-auto p-4">
         <dl className="grid grid-cols-[1fr_auto] gap-x-6 gap-y-1.5 tabular-nums">
           <dt>Started</dt>
-          <dd className="text-right">{new Date(row.startedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</dd>
+          <dd className="text-right">{dateTime(row.startedAt)}</dd>
+          {row.finishedAt && (
+            <>
+              <dt>{details.finish === "timeUp" ? "Time ran out" : "Submitted"}</dt>
+              <dd className="text-right">{dateTime(row.finishedAt)}</dd>
+              <dt>Time taken</dt>
+              <dd className="text-right">{duration(Date.parse(row.finishedAt) - startedAt)}</dd>
+            </>
+          )}
           <dt>Solved</dt>
           <dd className="text-right">
             {row.solved} of {row.total}
@@ -79,6 +96,7 @@ export function StudentPanel({ student, titles, onClose }: { student: Student; t
                 <span className="inline-flex w-[calc(100%-1.25rem)] gap-3 align-top">
                   <span className="flex-1">
                     {i + 1}. {titles[id] ?? id}
+                    {solveTime(id) && <span className="block text-xs text-muted-foreground tabular-nums">Solved at {solveTime(id)}</span>}
                   </span>
                   <span className="text-muted-foreground tabular-nums">{result(id)}</span>
                 </span>

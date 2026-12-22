@@ -27,9 +27,13 @@ export interface ReportDetails {
   status: TestState["status"];
   /** Empty until the test is marked. */
   scores: Record<string, Score>;
+  /** When each question last became solved, in milliseconds since 1970 by the student's clock. Older apps don't send it. */
+  solvedAt?: Record<string, number>;
+  /** How the test ended. Older apps don't send it. */
+  finish?: "submitted" | "timeUp" | null;
 }
 
-/** Times are lengths, not clock times: the student's clock may be wrong. */
+/** Most times are lengths: the student's clock may be wrong. The clock times are right compared with each other. */
 export interface Report {
   id: string;
   roll: string;
@@ -37,6 +41,7 @@ export interface Report {
   testId: string;
   phase: Exclude<TestState["phase"], "start">;
   startedAt: string;
+  finishedAt: string | null;
   leftMs: number;
   currentId: string;
   /** Passed Check. Once marked: passed every test. */
@@ -70,6 +75,8 @@ export function makeReport(state: TestState, { roll, name }: { roll: string; nam
     order: questions.map((q) => q.id),
     status,
     scores,
+    solvedAt: state.solvedAt,
+    finish: state.history.some((e) => e.type === "timeUp") ? "timeUp" : time.finishedAt === undefined ? null : "submitted",
   };
   return {
     id: attemptId,
@@ -78,6 +85,7 @@ export function makeReport(state: TestState, { roll, name }: { roll: string; nam
     testId: state.testId,
     phase,
     startedAt: new Date(time.startedAt ?? now).toISOString(),
+    finishedAt: time.finishedAt === undefined ? null : new Date(time.finishedAt).toISOString(),
     leftMs: running ? Math.round(endsAt - clock) : 0,
     currentId: state.currentId,
     solved: solved.length,

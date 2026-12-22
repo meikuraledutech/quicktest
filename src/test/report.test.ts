@@ -119,20 +119,40 @@ it("sends the result even if the student signs out at once, then stops", async (
   store.signOut();
   await wait(6 * SEC);
   expect(last()).toMatchObject({ phase: "done", solved: 1, leftMs: 0 });
+  expect(Date.parse(last().finishedAt) - Date.parse(last().startedAt)).toBe(6 * SEC);
+  expect(JSON.parse(last().details).finish).toBe("submitted");
   expect(check(last()).problem).toBeUndefined();
   const before = sent.length;
   await wait(5 * MIN);
   expect(sent.length).toBe(before);
 });
 
+it("sends when each question was solved, and when time ran out", async () => {
+  store.startTest(TEST);
+  const { startedAt } = report.makeReport(store.test.state, { roll: "R1", name: "" }, Date.now())!;
+  const at = Date.parse(startedAt) + 5 * MIN;
+  store.test.setState((s) => ({ ...s, solvedAt: { "two-sum": at } }));
+  await wait(MIN);
+  expect(last().finishedAt).toBeNull();
+  expect(JSON.parse(last().details)).toMatchObject({ solvedAt: { "two-sum": at }, finish: null });
+  await wait(60 * MIN); // past the end
+  store.submitTest("timeUp");
+  await wait(6 * SEC);
+  expect(Date.parse(last().finishedAt) - Date.parse(startedAt)).toBe(45 * MIN);
+  expect(JSON.parse(last().details).finish).toBe("timeUp");
+  expect(check(last()).problem).toBeUndefined();
+});
+
 it("refuses wrong reports", async () => {
   store.startTest(TEST);
   await wait(2 * SEC);
   const good = last();
-  const { name: _name, ...older } = good; // from an app that doesn't ask for names
-  expect(check(older).row.name).toBe("");
+  const { name: _name, finishedAt: _finishedAt, ...older } = good; // from an older app
+  const { solvedAt: _solvedAt, finish: _finish, ...olderDetails } = JSON.parse(good.details);
+  expect(check({ ...older, details: JSON.stringify(olderDetails) }).row).toMatchObject({ name: "", finishedAt: null });
+  expect(check({ ...good, details: JSON.stringify({ ...olderDetails, solvedAt: { a: "x" } }) }).problem).toBe("details");
   for (const [name, value] of [
-    ["id", "../../notes"], ["roll", "<b>"], ["name", "<b>"], ["solved", -1], ["phase", "start"], ["details", "{"], ["details", "{}"], ["code", "[1]"], ["code", '{"a":1}'],
+    ["id", "../../notes"], ["roll", "<b>"], ["name", "<b>"], ["finishedAt", "soon"], ["solved", -1], ["phase", "start"], ["details", "{"], ["details", "{}"], ["code", "[1]"], ["code", '{"a":1}'],
   ]) {
     expect(check({ ...good, [name as string]: value }).problem).toBe(name);
   }

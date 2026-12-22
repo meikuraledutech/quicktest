@@ -11,7 +11,7 @@ const account = new Account(client);
 const tables = new TablesDB(client);
 const realtime = new Realtime(client);
 
-/** Attempts from before names were asked for have no name. */
+/** Attempts from older apps have no name. */
 export type ProgressRow = Models.Row & Omit<Report, "id" | "name"> & { name: string | null };
 
 /** Whether someone is signed in who may see the progress. Throws if they aren't in the staff team. */

@@ -36,6 +36,8 @@ export interface TestState {
   code: Record<string, string>;
   /** "solved": the code as it is now passed every test. */
   status: Partial<Record<string, "tried" | "solved">>;
+  /** When each question last became solved. Also kept after an edit, which may only tidy the code. */
+  solvedAt: Record<string, number>;
   scores: Record<string, Score>;
   warnings: WarningCounts;
   /** Everything that happened, with times. Idle and away time are added up from this. */
@@ -65,6 +67,7 @@ const fresh: TestState = {
   currentId: "",
   code: {},
   status: {},
+  solvedAt: {},
   scores: {},
   warnings: NO_WARNINGS,
   history: [],
@@ -264,10 +267,10 @@ export function setCode(id: string, code: string) {
 
 /** Back to the question's template, as if it was never tried. */
 export function resetCode(id: string) {
-  const { phase, busy, code, status, outputs } = get();
+  const { phase, busy, code, status, solvedAt, outputs } = get();
   if (phase !== "running" || busy) return;
   const without = <T>(entries: Record<string, T>) => Object.fromEntries(Object.entries(entries).filter(([key]) => key !== id));
-  set({ code: without(code), status: without(status), outputs: without(outputs), problem: null });
+  set({ code: without(code), status: without(status), solvedAt: without(solvedAt), outputs: without(outputs), problem: null });
   record({ type: "reset", questionId: id });
 }
 
@@ -295,7 +298,11 @@ export async function runCurrent(kind: "run" | "check") {
       const solved = countPassed(tests) === tests.length && output.hidden.passed === hidden.length;
       // Edited while the check was running? Then this result is for older code.
       if (codeFor(get(), question) === code) {
-        set((s) => ({ status: { ...s.status, [question.id]: solved ? "solved" : "tried" } }));
+        const before = get().status[question.id];
+        set((s) => ({
+          status: { ...s.status, [question.id]: solved ? "solved" : "tried" },
+          solvedAt: solved && before !== "solved" ? { ...s.solvedAt, [question.id]: testClock() } : s.solvedAt,
+        }));
       }
     }
     set((s) => ({ outputs: { ...s.outputs, [question.id]: output } }));

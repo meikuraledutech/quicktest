@@ -14,6 +14,9 @@ import { StudentPanel } from "./StudentPanel";
 const RELOAD_MS = 120_000;
 const DAY_MS = 86_400_000;
 
+export const dateTime = (at: string) => new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+export const clockTime = (at: string | number) => new Date(at).toLocaleTimeString(undefined, { timeStyle: "short" });
+
 export interface Student {
   row: ProgressRow;
   details: ReportDetails;
@@ -177,6 +180,7 @@ export function Progress({ onSignOut }: { onSignOut: () => void }) {
                 <th className={number}>Idle</th>
                 <th className={number}>Warnings</th>
                 <th className={number}>Time left</th>
+                <th className={cell}>Finished</th>
               </tr>
             </thead>
             <tbody className="divide-y">
@@ -200,6 +204,10 @@ export function Progress({ onSignOut }: { onSignOut: () => void }) {
                   <td className={number}>{duration(now.idleMs)}</td>
                   <td className={cn(number, row.warnings > 0 && "font-medium text-destructive")}>{row.warnings}</td>
                   <td className={number}>{row.phase === "running" && duration(now.leftMs)}</td>
+                  <td className={cn(cell, "whitespace-nowrap tabular-nums")} title={row.finishedAt ? dateTime(row.finishedAt) : undefined}>
+                    {row.finishedAt && clockTime(row.finishedAt)}
+                    {details.finish === "timeUp" && <span className="text-muted-foreground"> Time ran out</span>}
+                  </td>
                 </tr>
               ))}
             </tbody>

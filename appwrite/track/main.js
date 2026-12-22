@@ -23,13 +23,16 @@ const json = (max, right) => (v) => {
 };
 const oneOf = (...values) => (v) => values.includes(v);
 
+const isDate = (v) => text(30)(v) && !Number.isNaN(Date.parse(v));
+
 const COLUMNS = {
   roll: text(20, /^[A-Z0-9][A-Z0-9/-]{2,19}$/),
   /** Empty from a student who signed in before names were asked for. */
   name: text(60, /^(\p{L}[\p{L}\p{M} .'’-]*)?$/u),
   testId: text(36, /./),
   phase: oneOf("running", "grading", "done"),
-  startedAt: (v) => text(30)(v) && !Number.isNaN(Date.parse(v)),
+  startedAt: isDate,
+  finishedAt: (v) => v === null || isDate(v),
   leftMs: whole(DAY),
   currentId: text(64),
   solved: whole(500),
@@ -48,14 +51,16 @@ const COLUMNS = {
       Array.isArray(d.order) &&
       d.order.every(text(64)) &&
       isMap(d.status, oneOf("tried", "solved")) &&
-      isMap(d.scores, (s) => isMap(s, whole(10_000)) && "passed" in s && "total" in s),
+      isMap(d.scores, (s) => isMap(s, whole(10_000)) && "passed" in s && "total" in s) &&
+      isMap(d.solvedAt ?? {}, whole(8.64e15)) && // the latest time a Date can hold
+      oneOf(undefined, null, "submitted", "timeUp")(d.finish),
   ),
 };
 
 /** The row to save, or what's wrong with it. */
 export function check(body) {
   if (!body || !text(36, /^[a-f0-9]{32}$/)(body.id)) return { problem: "id" };
-  const report = { name: "", ...body }; // older apps don't send a name
+  const report = { name: "", finishedAt: null, ...body }; // older apps don't send these
   const row = {};
   for (const [name, right] of Object.entries(COLUMNS)) {
     if (!right(report[name])) return { problem: name };
