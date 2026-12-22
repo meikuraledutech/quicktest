@@ -7,7 +7,7 @@ Built with [Tauri](https://tauri.app/), React and TypeScript. Python runs inside
 ## What it does
 
 - **Write and test code.** Run tries the visible test cases. Check also tries the hidden ones, and shows only how many passed.
-- **Open book.** Searchable Python notes sit beside the editor.
+- **Open book.** Searchable Python notes sit beside the editor. They load from [Appwrite](https://appwrite.io/), with a copy on the computer for when there is no internet.
 - **Timed.** The timer keeps going if the app is closed, and the test is submitted at zero.
 - **Saves as you type.** Reopening the app on the same computer brings the attempt back.
 - **Marks at the end.** The result screen shows the tests passed for each question, a time report and any warnings.
@@ -25,7 +25,7 @@ During a test, exam mode locks the screen, turns off copy and paste, and records
 ## Limits to know about
 
 - **Sign-in is a placeholder.** The password is the roll number, and it is checked only inside the app.
-- **There is no server.** Attempts and results stay on the student's computer and aren't sent anywhere.
+- **Only the notes come from a server.** Attempts and results stay on the student's computer and aren't sent anywhere.
 - **Hidden tests ship with the app.** They are in this repository and in every build, so a determined student can find them.
 - **The lock is not absolute.** On Windows, for example, no app can block Ctrl+Alt+Del.
 
@@ -91,13 +91,27 @@ Edit `src/content/test.ts`. `TEST` holds the title, the time limit and how long 
 
 Arguments and answers must be JSON values. Add `anyOrder: true` to accept a returned list in any order. Each test case can run for up to 5 seconds.
 
-For notes, add Markdown files to `src/content/notes/`. Start each with a `# Title`, and split it with `## ` headings, which search uses to find sections.
+### Notes
+
+The app reads its notes from the `notes` table of the `quicktest` database in Appwrite, so changing them needs no new build. Each row is one note:
+
+| Column | Contents |
+| --- | --- |
+| `title` | The note's title |
+| `body` | Markdown, without the title. Split it with `## ` headings, which search uses to find sections. Links show as plain text |
+| `position` | Its place in the list, smallest first |
+
+A note is public only while its row has the **Read** permission for **Any**. Without it, the note is a draft.
+
+The app gets the latest notes when it opens, when a student signs in and after a test. They never change during a test. Without internet it uses the last notes it loaded, or the ones in `src/content/notes/` if it never loaded any. Those files start with a `# Title`, and a new build is needed to change them.
+
+To use your own Appwrite project, change the address and project ID in `src/content/notes.ts` and the address in `connect-src` in `src-tauri/tauri.conf.json`. Then add `tauri.localhost` as a Web platform in Appwrite, or the Windows app is refused.
 
 ## Where things are
 
 | Path | Contents |
 | --- | --- |
-| `src/content` | Questions and notes |
+| `src/content` | Questions, and loading the notes |
 | `src/test` | Test state, marking and history |
 | `src/python` | The Python worker and the script that runs student code |
 | `src/guard` | Exam mode, warnings and activity tracking |

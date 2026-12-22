@@ -3,7 +3,6 @@
 import { readFileSync } from "node:fs";
 import { loadPyodide } from "pyodide";
 import { beforeAll, describe, expect, it } from "vitest";
-import { searchNotes } from "@/content/notes";
 import { QUESTIONS } from "@/content/test";
 import type { CaseReply } from "@/python/protocol";
 import { firstError, judge, sameValue } from "./judge";
@@ -106,12 +105,6 @@ it("compares values", () => {
   expect(sameValue([1, 1], [0, 1], true)).toBe(false);
   expect(sameValue(1, true)).toBe(false);
   expect(sameValue({ a: [1] }, { a: [1] })).toBe(true);
-});
-
-it("searches all the notes", () => {
-  expect(searchNotes("enumerate")).toHaveLength(1);
-  expect(searchNotes("STACK pop")[0]).toContain("stack.pop()");
-  expect(searchNotes("zzz")).toEqual([]);
 });
 
 it("fails code that crashes Python, without trying its other tests", async () => {

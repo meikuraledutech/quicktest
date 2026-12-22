@@ -1,6 +1,8 @@
 import ReactMarkdown, { type Components } from "react-markdown";
 
 const components: Components = {
+  // Only the text: following a link would take the student out of the test.
+  a: ({ children }) => <>{children}</>,
   h1: ({ children }) => <h2 className="text-base font-semibold">{children}</h2>,
   h2: ({ children }) => <h3 className="mt-5 text-sm font-semibold first:mt-0">{children}</h3>,
   p: ({ children }) => <p>{children}</p>,

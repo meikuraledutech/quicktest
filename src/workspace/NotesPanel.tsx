@@ -3,13 +3,14 @@ import { useState } from "react";
 import { Markdown } from "@/components/Markdown";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { NOTES, searchNotes } from "@/content/notes";
+import { searchNotes, useNotes } from "@/content/notes";
 
 /** All the notes, the same for every question: finding the right one is up to the student. */
 export function NotesPanel({ onClose }: { onClose: () => void }) {
+  const notes = useNotes();
   const [query, setQuery] = useState("");
   const searching = query.trim() !== "";
-  const shown = searching ? searchNotes(query) : NOTES;
+  const shown = searching ? searchNotes(notes, query) : notes;
   return (
     <section aria-label="Notes" className="flex h-full flex-col">
       <div className="flex h-10 shrink-0 items-center justify-between border-b pr-1 pl-4 text-sm">

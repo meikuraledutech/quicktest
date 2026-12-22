@@ -1,9 +1,11 @@
+import { useEffect } from "react";
+import { loadNotes } from "@/content/notes";
 import { useLockdown } from "@/guard/useLockdown";
 import { GradingScreen, ResultScreen } from "@/screens/ResultScreen";
 import { LoginScreen } from "@/screens/LoginScreen";
 import { StartScreen } from "@/screens/StartScreen";
 import { useRoll } from "@/student/student";
-import { useTest } from "@/test/store";
+import { test, useTest } from "@/test/store";
 import { Workspace } from "@/workspace/Workspace";
 
 function Screen() {
@@ -16,7 +18,19 @@ function Screen() {
   return <StartScreen />;
 }
 
+const notTesting = () => test.state.phase !== "running";
+
+/** Gets the latest notes when the app opens, when a student signs in and after a test, but never during one. */
+function useLatestNotes() {
+  const roll = useRoll();
+  const idle = useTest((s) => s.phase !== "running");
+  useEffect(() => {
+    if (idle) void loadNotes(notTesting);
+  }, [roll, idle]);
+}
+
 export default function App() {
+  useLatestNotes();
   const lockProblem = useLockdown();
   return (
     <>
