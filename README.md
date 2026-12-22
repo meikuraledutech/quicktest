@@ -62,6 +62,10 @@ In development, exam mode is off at first, with a switch at the top right. If yo
 | `pnpm test` | Runs the frontend tests |
 | `cargo test` (in `src-tauri`) | Runs the Rust tests |
 
+### Windows installer
+
+GitHub builds it after each push to `main` or `reset-code`. Open the newest **Windows installer** run under **Actions**, and download `quick-test-windows` under **Artifacts**. You need to be signed in to GitHub. The installer isn't signed, so Windows may warn about it.
+
 ## Shortcuts
 
 Use <kbd>⌘</kbd> on macOS and <kbd>Ctrl</kbd> on Windows.
@@ -134,7 +138,7 @@ To use your own Appwrite project, change the address and project ID in `src/cont
 
 ## Live progress
 
-During a test the app sends the student's progress and code to an Appwrite Function called `track`. It sends changes within about 5 seconds, and otherwise reports every 30 seconds. A student who hasn't been heard from for about a minute and a half shows as **No signal**. The start screen tells students about this.
+During a test the app sends the student's progress and code to an Appwrite Function called `track`. During the test it reports every 30 seconds, with the code and the activity log at most every 2 minutes. When the test ends, everything goes out within seconds. Each report is one database write, plus one each for the code and the log, and Appwrite's plans limit writes per month. A student who hasn't been heard from for about a minute and a half shows as **No signal**. The start screen tells students about this.
 
 The function checks each report and saves it in the `progress`, `progressCode` and `progressLog` tables, which only members of the **Staff** team can read. Its code is in `appwrite/track`. Changes there must be deployed to Appwrite separately.
 

@@ -1,0 +1,85 @@
+# Builds the Windows installer. Get it from the run's page, under Artifacts.
+name: Windows installer
+
+on:
+  push:
+    branches: [main, reset-code]
+    paths-ignore: ["**.md", "staff/**", "appwrite/**"]
+  # The "Run workflow" button. GitHub shows it once this file is on the main branch.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 11.22.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+      # Also makes dist, which the Rust code needs to compile.
+      - run: pnpm build
+      - run: cargo test --locked
+        working-directory: src-tauri
+
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 11.22.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm tauri build --bundles nsis
+
+      - name: Check that students can't turn exam mode off
+        shell: pwsh
+        run: |
+          if (Get-ChildItem dist -Recurse -Filter *.js | Select-String -SimpleMatch "Exam mode" -List) {
+            throw "The Exam mode switch is in this build"
+          }
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: quick-test-windows
+          path: src-tauri/target/release/bundle/nsis/*.exe
+          if-no-files-found: error
+
+      - name: Install it and check that it opens
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem src-tauri/target/release/bundle/nsis/*.exe | Select-Object -First 1
+          Start-Process $setup.FullName -ArgumentList "/S" -Wait
+          $app = "$env:LOCALAPPDATA\quick-test\quick-test.exe"
+          if (!(Test-Path $app)) { throw "Not installed at $app" }
+          Start-Process $app
+          Start-Sleep -Seconds 20
+          # One process has the window, and the other watches over it.
+          $running = @(Get-Process quick-test -ErrorAction SilentlyContinue)
+          $running | Format-Table Id, MainWindowTitle, StartTime
+          if ($running.Count -ne 2) { throw "Expected 2 processes, found $($running.Count)" }
+          $running | Stop-Process -Force -ErrorAction SilentlyContinue
