@@ -29,7 +29,10 @@ export async function signedIn(): Promise<boolean> {
   return true;
 }
 
-export async function signIn(email: string, password: string) {
+/** Appwrite signs in with an email, so the username "staff" stands for staff@meikuraledutech.in. */
+export async function signIn(username: string, password: string) {
+  const name = username.trim();
+  const email = name.includes("@") ? name : `${name}@meikuraledutech.in`;
   await account.createEmailPasswordSession({ email, password });
   await signedIn();
 }

@@ -143,6 +143,8 @@ To let someone in:
 1. In the Appwrite console, create a user with an email and password under **Auth**.
 2. Add that user to the **Staff** team.
 
+An `@meikuraledutech.in` email can be shortened when signing in: `staff` means `staff@meikuraledutech.in`.
+
 Nothing deletes old progress. Remove rows from both tables when you no longer need them.
 
 To use your own Appwrite project, also change the address in `src/test/report.ts` and in `connect-src`, and the project in `staff/src/backend.ts`.

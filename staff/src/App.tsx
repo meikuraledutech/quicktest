@@ -29,7 +29,7 @@ export function App() {
 }
 
 function SignIn({ problem, setProblem, onDone }: { problem: string | null; setProblem: (p: string | null) => void; onDone: () => void }) {
-  const [email, setEmail] = useState("");
+  const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -38,7 +38,7 @@ function SignIn({ problem, setProblem, onDone }: { problem: string | null; setPr
     setBusy(true);
     setProblem(null);
     try {
-      await signIn(email, password);
+      await signIn(username, password);
       onDone();
     } catch (e) {
       setProblem(message(e));
@@ -54,8 +54,8 @@ function SignIn({ problem, setProblem, onDone }: { problem: string | null; setPr
           <p className="text-sm text-muted-foreground">For staff only.</p>
         </div>
         <label className="block space-y-1.5 text-sm font-medium">
-          <span>Email</span>
-          <Input type="email" required autoFocus autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} />
+          <span>Username or email</span>
+          <Input required autoFocus autoComplete="username" autoCapitalize="none" spellCheck={false} value={username} onChange={(e) => setUsername(e.target.value)} />
         </label>
         <label className="block space-y-1.5 text-sm font-medium">
           <span>Password</span>
