@@ -8,7 +8,7 @@ import { ThemeButton } from "@/theme/ThemeButton";
 import { message } from "./App";
 import { listProgress, questionTitles, watchProgress, type ProgressRow } from "./backend";
 import { live, STATUS_LABELS, type Live, type Status } from "./live";
-import { StudentPanel } from "./StudentPanel";
+import { StudentPanel, type PanelView } from "./StudentPanel";
 
 /** In case a live update was missed. */
 const RELOAD_MS = 120_000;
@@ -112,6 +112,11 @@ export function Progress({ onSignOut }: { onSignOut: () => void }) {
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<Sort>("roll");
   const [openId, setOpenId] = useState<string | null>(null);
+  const [view, setView] = useState<PanelView>("details");
+  const openPanel = (id: string, view: PanelView) => {
+    setOpenId(id);
+    setView(view);
+  };
 
   useEffect(() => void questionTitles().then(setTitles, () => {}), []); // ids are shown without them
 
@@ -181,11 +186,14 @@ export function Progress({ onSignOut }: { onSignOut: () => void }) {
                 <th className={number}>Warnings</th>
                 <th className={number}>Time left</th>
                 <th className={cell}>Finished</th>
+                <th className={cell}>
+                  <span className="sr-only">Logs</span>
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y">
               {shown.map(({ row, details, now }) => (
-                <tr key={row.$id} onClick={() => setOpenId(row.$id)} className={cn("cursor-pointer hover:bg-muted", row.$id === openId && "bg-muted")}>
+                <tr key={row.$id} onClick={() => openPanel(row.$id, "details")} className={cn("cursor-pointer hover:bg-muted", row.$id === openId && "bg-muted")}>
                   <td className={cell}>
                     <button type="button" className="cursor-pointer font-medium underline-offset-4 hover:underline">
                       {row.roll}
@@ -208,6 +216,19 @@ export function Progress({ onSignOut }: { onSignOut: () => void }) {
                     {row.finishedAt && clockTime(row.finishedAt)}
                     {details.finish === "timeUp" && <span className="text-muted-foreground"> Time ran out</span>}
                   </td>
+                  <td className="px-3 py-1 text-right">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      aria-label={`Logs of ${row.name || row.roll}`}
+                      onClick={(e) => {
+                        e.stopPropagation(); // the row opens the details
+                        openPanel(row.$id, "logs");
+                      }}
+                    >
+                      Logs
+                    </Button>
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -218,7 +239,7 @@ export function Progress({ onSignOut }: { onSignOut: () => void }) {
             </p>
           )}
         </main>
-        {open && <StudentPanel key={open.row.$id} student={open} titles={titles} onClose={() => setOpenId(null)} />}
+        {open && <StudentPanel key={open.row.$id} student={open} titles={titles} view={view} onView={setView} onClose={() => setOpenId(null)} />}
       </div>
     </div>
   );

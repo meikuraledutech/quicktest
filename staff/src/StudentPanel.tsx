@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { WarningList } from "@/guard/WarningList";
 import { duration } from "@/test/history";
+import { ActivityLog } from "./ActivityLog";
 import { message } from "./App";
 import { readCode } from "./backend";
 import { clockTime, dateTime, StatusText, type Student } from "./Progress";
@@ -10,7 +11,18 @@ import { clockTime, dateTime, StatusText, type Student } from "./Progress";
 /** The app sends the code at most this often. */
 const CODE_EVERY_MS = 30_000;
 
-export function StudentPanel({ student, titles, onClose }: { student: Student; titles: Record<string, string>; onClose: () => void }) {
+export type PanelView = "details" | "logs";
+const VIEWS = { details: "Details", logs: "Logs" };
+
+interface Props {
+  student: Student;
+  titles: Record<string, string>;
+  view: PanelView;
+  onView: (view: PanelView) => void;
+  onClose: () => void;
+}
+
+export function StudentPanel({ student, titles, view, onView, onClose }: Props) {
   const { row, details, now } = student;
   const [code, setCode] = useState<Record<string, string>>({});
   const [problem, setProblem] = useState<string | null>(null);
@@ -31,6 +43,8 @@ export function StudentPanel({ student, titles, onClose }: { student: Student; t
   }, [row.$id, row.phase]);
 
   const startedAt = Date.parse(row.startedAt);
+  /** By the student's clock. Not counting the idle time or lost signal now. */
+  const studentNow = (details.endsAt ?? 0) - now.leftMs - now.statusMs;
   /** Compared with the start, so it's right even if the student's clock isn't. */
   function solveTime(id: string) {
     const at = details.solvedAt?.[id];
@@ -58,7 +72,20 @@ export function StudentPanel({ student, titles, onClose }: { student: Student; t
           <XIcon />
         </Button>
       </div>
-      <div className="flex-1 space-y-6 overflow-y-auto p-4">
+      <div className="flex gap-1 border-b px-2 py-1.5">
+        {(Object.keys(VIEWS) as PanelView[]).map((key) => (
+          <Button key={key} variant={key === view ? "secondary" : "ghost"} size="sm" aria-pressed={key === view} onClick={() => onView(key)}>
+            {VIEWS[key]}
+          </Button>
+        ))}
+      </div>
+      {view === "logs" && (
+        <div className="flex-1 space-y-6 overflow-y-auto p-4">
+          <ActivityLog attemptId={row.$id} order={details.order} titles={titles} now={studentNow} />
+        </div>
+      )}
+      {/* Hidden, not removed, so opened code stays open. */}
+      <div hidden={view !== "details"} className="flex-1 space-y-6 overflow-y-auto p-4">
         <dl className="grid grid-cols-[1fr_auto] gap-x-6 gap-y-1.5 tabular-nums">
           <dt>Started</dt>
           <dd className="text-right">{dateTime(row.startedAt)}</dd>

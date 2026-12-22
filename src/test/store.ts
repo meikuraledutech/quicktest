@@ -5,7 +5,7 @@ import { examMode } from "@/guard/examMode";
 import { movedHere } from "@/lib/savedState";
 import { NO_WARNINGS, type LeaveType, type WarningCounts, type WarningType } from "@/guard/warningTypes";
 import { cleanName, cleanRoll, setStudent, student } from "@/student/student";
-import { retypeLeave, type HistoryEvent } from "./history";
+import { noteWriting, retypeLeave, type HistoryEvent } from "./history";
 import { countPassed, firstError, judge, type CaseOutcome } from "./judge";
 
 export interface Output {
@@ -260,9 +260,16 @@ export function openQuestion(id: string) {
   record({ type: "opened", questionId: id });
 }
 
+const countLines = (code: string) => code.trimEnd().split("\n").length;
+
 export function setCode(id: string, code: string) {
-  if (code === codeFor(get(), findQuestion(id))) return;
-  set((s) => ({ code: { ...s.code, [id]: code }, status: { ...s.status, [id]: "tried" } }));
+  const before = codeFor(get(), findQuestion(id));
+  if (code === before) return;
+  set((s) => ({
+    code: { ...s.code, [id]: code },
+    status: { ...s.status, [id]: "tried" },
+    history: s.phase === "running" ? noteWriting(s.history, id, countLines(code) - countLines(before), Date.now()) : s.history,
+  }));
 }
 
 /** Back to the question's template, as if it was never tried. */
@@ -273,6 +280,9 @@ export function resetCode(id: string) {
   set({ code: without(code), status: without(status), solvedAt: without(solvedAt), outputs: without(outputs), problem: null });
   record({ type: "reset", questionId: id });
 }
+
+/** Enough for the kind of error and its line. */
+const MAX_ERROR = 200;
 
 let checks = 0;
 
@@ -309,7 +319,7 @@ export async function runCurrent(kind: "run" | "check") {
     if (get().phase === "running") {
       const passed = countPassed(tests) + (output.hidden?.passed ?? 0);
       const total = tests.length + (output.hidden?.total ?? 0);
-      record({ type: kind === "run" ? "ran" : "checked", questionId: question.id, result: error ? "error" : `${passed} of ${total} tests passed` });
+      record({ type: kind === "run" ? "ran" : "checked", questionId: question.id, result: error ? "error" : `${passed} of ${total} tests passed`, ...(error && { error: error.slice(0, MAX_ERROR) }) });
     }
   } catch (e) {
     set({ problem: e instanceof Error ? e.message : String(e) });

@@ -1,12 +1,13 @@
 import type { LeaveType, WarningType } from "@/guard/warningTypes";
 
 export interface HistoryEvent {
-  /** Clock time. For "idle", when it began. */
+  /** Clock time. For "idle" and "wrote", when it began. */
   at: number;
   type:
     | "signedIn"
     | "started"
     | "opened"
+    | "wrote"
     | "ran"
     | "checked"
     | "reset"
@@ -16,11 +17,15 @@ export interface HistoryEvent {
     | "submitted"
     | "timeUp"
     | "signedOut";
-  /** How long they were away ("returned") or idle ("idle"). */
+  /** How long they were away ("returned"), idle ("idle") or writing ("wrote"). */
   ms?: number;
   questionId?: string;
   /** What a run or check found. */
   result?: string;
+  /** Why the code crashed, cut short. */
+  error?: string;
+  /** For "wrote": lines added, or removed if below zero. */
+  lines?: number;
 }
 
 export interface TimeSummary {
@@ -54,6 +59,18 @@ export function summarize(history: HistoryEvent[]): TimeSummary {
     idleMs,
     awayMs,
   };
+}
+
+/** A longer pause in writing starts a new entry. */
+const WRITING_PAUSE_MS = 30_000;
+
+/** Notes a change to the code. One entry covers a whole spell of writing, until they do something else. */
+export function noteWriting(history: HistoryEvent[], questionId: string, lines: number, now: number): HistoryEvent[] {
+  const last = history[history.length - 1];
+  if (last?.type === "wrote" && last.questionId === questionId && now - last.at - (last.ms ?? 0) < WRITING_PAUSE_MS) {
+    return [...history.slice(0, -1), { ...last, ms: Math.max(0, now - last.at), lines: (last.lines ?? 0) + lines }];
+  }
+  return [...history, { at: now, type: "wrote", questionId, ms: 0, lines }];
 }
 
 /** In time order: an idle spell is written down when it ends, but listed when it began. */

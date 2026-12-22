@@ -136,7 +136,7 @@ To use your own Appwrite project, change the address and project ID in `src/cont
 
 During a test the app sends the student's progress and code to an Appwrite Function called `track`. It sends changes within about 5 seconds, and otherwise reports every 30 seconds. A student who hasn't been heard from for about a minute and a half shows as **No signal**. The start screen tells students about this.
 
-The function checks each report and saves it in the `progress` and `progressCode` tables, which only members of the **Staff** team can read. Its code is in `appwrite/track`. Changes there must be deployed to Appwrite separately.
+The function checks each report and saves it in the `progress`, `progressCode` and `progressLog` tables, which only members of the **Staff** team can read. Its code is in `appwrite/track`. Changes there must be deployed to Appwrite separately.
 
 To let someone in:
 
@@ -145,7 +145,7 @@ To let someone in:
 
 An `@meikuraledutech.in` email can be shortened when signing in: `staff` means `staff@meikuraledutech.in`.
 
-Nothing deletes old progress. Remove rows from both tables when you no longer need them.
+Nothing deletes old progress. Remove rows from all three tables when you no longer need them.
 
 To use your own Appwrite project, also change the address in `src/test/report.ts` and in `connect-src`, and the project in `staff/src/backend.ts`.
 

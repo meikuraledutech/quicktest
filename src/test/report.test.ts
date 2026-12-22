@@ -143,6 +143,30 @@ it("sends when each question was solved, and when time ran out", async () => {
   expect(check(last()).problem).toBeUndefined();
 });
 
+it("sends new log entries within seconds, and each page only when it changed", async () => {
+  store.startTest(TEST);
+  await wait(6 * SEC);
+  expect(last().log[0].entries.map((e: { type: string }) => e.type)).toEqual(["signedIn", "started", "opened"]);
+  online = false;
+  for (let i = 0; i < 330; i++) store.recordBlocked("copy");
+  await wait(20 * SEC);
+  online = true;
+  await wait(30 * SEC);
+  const pages: Record<number, unknown[]> = {};
+  for (const { log } of sent) for (const { page, entries } of log) pages[page] = entries;
+  expect(Object.values(pages).flat()).toEqual(store.test.state.history);
+  expect(Math.max(...sent.map((r) => r.log.length))).toBe(4);
+  store.setCode("two-sum", "mine");
+  await wait(6 * SEC);
+  expect(last().log).toHaveLength(1);
+  expect(last().log[0].entries.at(-1)).toMatchObject({ type: "wrote", questionId: "two-sum" });
+  const checked = check(last());
+  expect(checked.problem).toBeUndefined();
+  expect(checked.log).toEqual(last().log);
+  await wait(31 * SEC);
+  expect(last().log).toEqual([]);
+});
+
 it("refuses wrong reports", async () => {
   store.startTest(TEST);
   await wait(2 * SEC);
@@ -152,7 +176,7 @@ it("refuses wrong reports", async () => {
   expect(check({ ...older, details: JSON.stringify(olderDetails) }).row).toMatchObject({ name: "", finishedAt: null });
   expect(check({ ...good, details: JSON.stringify({ ...olderDetails, solvedAt: { a: "x" } }) }).problem).toBe("details");
   for (const [name, value] of [
-    ["id", "../../notes"], ["roll", "<b>"], ["name", "<b>"], ["finishedAt", "soon"], ["solved", -1], ["phase", "start"], ["details", "{"], ["details", "{}"], ["code", "[1]"], ["code", '{"a":1}'],
+    ["id", "../../notes"], ["roll", "<b>"], ["name", "<b>"], ["finishedAt", "soon"], ["solved", -1], ["phase", "start"], ["details", "{"], ["details", "{}"], ["log", [{ page: 0, entries: [{ at: 1, type: "hacked" }] }]], ["log", [{ page: -1, entries: [] }]], ["code", "[1]"], ["code", '{"a":1}'],
   ]) {
     expect(check({ ...good, [name as string]: value }).problem).toBe(name);
   }

@@ -86,3 +86,20 @@ export async function readCode(attemptId: string): Promise<Record<string, string
     throw e;
   }
 }
+
+export type LogRow = Models.Row & { attemptId: string; page: number; entries: string };
+
+/** Everything the student did, in pages. None for attempts from older apps. */
+export async function readLog(attemptId: string): Promise<LogRow[]> {
+  const queries = [Query.equal("attemptId", attemptId), Query.orderAsc("page"), Query.limit(500)];
+  return (await tables.listRows<LogRow>({ databaseId: DATABASE, tableId: "progressLog", queries })).rows;
+}
+
+/** Calls `onRow` with each page of this student's log as it changes. */
+export function watchLog(attemptId: string, onRow: (row: LogRow) => void): () => void {
+  const subscription = realtime.subscribe(Channel.tablesdb(DATABASE).table("progressLog").row(), ({ events, payload }) => {
+    const row = payload as LogRow;
+    if (row.attemptId === attemptId && !events.some((event) => event.endsWith(".delete"))) onRow(row);
+  });
+  return () => void subscription.then((s) => s.unsubscribe()).catch(() => {});
+}

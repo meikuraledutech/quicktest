@@ -4,6 +4,7 @@
 import { totalWarnings, type WarningCounts } from "@/guard/warningTypes";
 import { student } from "@/student/student";
 import { summarize } from "./history";
+import { logPages } from "./log";
 import { network, setOnline } from "./network";
 import { test, type Score, type TestState } from "./store";
 
@@ -13,6 +14,8 @@ const TIMEOUT_MS = 10_000;
 const LOOK_EVERY_MS = 1000;
 /** After a change, but no more often than this. */
 const MIN_GAP_MS = 5000;
+/** Pages of the log in one report. Only a long log that is sent again has more. */
+const MAX_PAGES = 4;
 /** With no change, so staff can tell a quiet student from one who is offline. Also the wait after a refusal. */
 export const BEAT_MS = 30_000;
 /** Without internet: often, so the student soon sees that it is back. */
@@ -31,6 +34,8 @@ export interface ReportDetails {
   solvedAt?: Record<string, number>;
   /** How the test ended. Older apps don't send it. */
   finish?: "submitted" | "timeUp" | null;
+  /** By the student's clock, in milliseconds since 1970. Older apps don't send it. */
+  endsAt?: number;
 }
 
 /** Most times are lengths: the student's clock may be wrong. The clock times are right compared with each other. */
@@ -77,6 +82,7 @@ export function makeReport(state: TestState, { roll, name }: { roll: string; nam
     scores,
     solvedAt: state.solvedAt,
     finish: state.history.some((e) => e.type === "timeUp") ? "timeUp" : time.finishedAt === undefined ? null : "submitted",
+    endsAt,
   };
   return {
     id: attemptId,
@@ -103,6 +109,8 @@ export function makeReport(state: TestState, { roll, name }: { roll: string; nam
 /** Starts sending. Returns a function that stops it. */
 export function startReporting(): () => void {
   let sent = { key: "", code: "" };
+  /** The log's pages as JSON, as staff have them. */
+  let sentLog = { attemptId: "", pages: [] as string[] };
   let triedAt = -Infinity;
   let codeAt = -Infinity;
   let failed = false;
@@ -126,9 +134,17 @@ export function startReporting(): () => void {
     const running = phase === "running";
     const codeDue = code !== sent.code && (!running || now - codeAt >= BEAT_MS);
     const beatDue = running && roll !== null && wait >= BEAT_MS;
-    if (key === sent.key && !codeDue && !beatDue) return;
+    const known = sentLog.attemptId === attemptId ? sentLog.pages : [];
+    // The last page also changes with each key press, which can wait for the next report.
+    const logDue = known.length > 0 && known.length < logPages(history).length;
+    if (key === sent.key && !codeDue && !beatDue && !logDue) return;
     const report = makeReport(state, owner, now);
     if (!report) return;
+
+    const log = logPages(history)
+      .map((entries, page) => ({ page, entries, json: JSON.stringify(entries) }))
+      .filter(({ page, json }) => json !== known[page])
+      .slice(0, MAX_PAGES);
 
     sending = true;
     triedAt = now;
@@ -136,7 +152,11 @@ export function startReporting(): () => void {
       const reply = await fetch(URL, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify(codeDue ? { ...report, code: JSON.stringify(state.code) } : report),
+        body: JSON.stringify({
+          ...report,
+          log: log.map(({ page, entries }) => ({ page, entries })),
+          ...(codeDue && { code: JSON.stringify(state.code) }),
+        }),
         signal: AbortSignal.timeout(TIMEOUT_MS),
       }).catch((e) => {
         setOnline(false);
@@ -146,6 +166,9 @@ export function startReporting(): () => void {
       if (!reply.ok) throw new Error(`${reply.status} ${await reply.text()}`);
       failed = false;
       sent = { key, code: codeDue ? code : sent.code };
+      const pages = [...known];
+      for (const { page, json } of log) pages[page] = json;
+      sentLog = { attemptId, pages };
       if (codeDue) codeAt = now;
     } catch (e) {
       failed = true;

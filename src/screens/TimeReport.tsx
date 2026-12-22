@@ -1,46 +1,16 @@
-import type { Question } from "@/content/types";
-import { WARNING_LABELS } from "@/guard/warningTypes";
-import { duration, inOrder, summarize, type HistoryEvent } from "@/test/history";
+import { duration, inOrder, summarize } from "@/test/history";
+import { describe } from "@/test/log";
 import { useQuestions, useTest } from "@/test/store";
 
 const dateTime = (at?: number) =>
   at === undefined ? "Not recorded" : new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "medium" });
 const clock = (at: number) => new Date(at).toLocaleTimeString(undefined, { timeStyle: "medium" });
 
-function describe({ type, ms = 0, questionId, result }: HistoryEvent, questions: Question[]): string {
-  const number = questions.findIndex((q) => q.id === questionId) + 1;
-  switch (type) {
-    case "signedIn":
-      return "Signed in";
-    case "started":
-      return "Started the test";
-    case "opened":
-      return `Opened question ${number}`;
-    case "ran":
-      return `Ran question ${number}: ${result}`;
-    case "checked":
-      return `Checked question ${number}: ${result}`;
-    case "reset":
-      return `Reset the code of question ${number}`;
-    case "returned":
-      return `Came back after ${duration(ms)}`;
-    case "idle":
-      return `Idle for ${duration(ms)}`;
-    case "submitted":
-      return "Submitted the test";
-    case "timeUp":
-      return "Time ran out, test submitted";
-    case "signedOut":
-      return "Signed out";
-    default:
-      return WARNING_LABELS[type];
-  }
-}
-
 export function TimeReport() {
   const questions = useQuestions();
   const history = useTest((s) => s.history);
   const time = summarize(history);
+  const name = (id: string) => `question ${questions.findIndex((q) => q.id === id) + 1}`;
   const rows = [
     ["Signed in", dateTime(time.signedInAt)],
     ["Started", dateTime(time.startedAt)],
@@ -69,7 +39,7 @@ export function TimeReport() {
               <time dateTime={new Date(event.at).toISOString()} className="text-muted-foreground tabular-nums">
                 {clock(event.at)}
               </time>
-              <span>{describe(event, questions)}</span>
+              <span>{describe(event, name)}</span>
             </li>
           ))}
         </ol>

@@ -37,7 +37,10 @@ export function StartScreen() {
           <li>Stay in this window. Switching tabs, windows or apps is recorded.</li>
           {examMode && <li>The screen locks when you start, until you submit or time runs out.</li>}
           <li>Copy and paste are off.</li>
-          <li>Your teachers can follow your progress, code, warnings and idle time while you work.</li>
+          <li>
+            Your teachers can follow your progress and code while you work. They also see a log of what you do: questions you open, when you write, run
+            or check code, errors, warnings and idle time.
+          </li>
           <li>Your code saves as you type.</li>
           <li>The timer keeps going if you close the app. At zero, your test is submitted.</li>
         </ul>
