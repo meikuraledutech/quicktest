@@ -1,4 +1,4 @@
-import { WarningIcon } from "@phosphor-icons/react";
+import { GlobeSimpleIcon, GlobeSimpleXIcon, NetworkIcon, NetworkSlashIcon, WarningIcon, WifiHighIcon, WifiSlashIcon } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
@@ -10,6 +10,7 @@ import { ExamModeSwitch } from "@/guard/ExamModeSwitch";
 import { WarningList } from "@/guard/WarningList";
 import { totalWarnings } from "@/guard/warningTypes";
 import { useStudentLabel } from "@/student/student";
+import { useConnectionKind, useOnline } from "@/test/network";
 import { submitTest, useQuestions, useTest } from "@/test/store";
 import { ThemeButton } from "@/theme/ThemeButton";
 
@@ -30,6 +31,26 @@ function TimeLeft() {
   const two = (n: number) => String(n).padStart(2, "0");
   const text = h ? `${h}:${two(m)}:${two(s)}` : `${m}:${two(s)}`;
   return <span className={`tabular-nums ${seconds < 300 ? "font-semibold text-destructive" : ""}`}>{text} left</span>;
+}
+
+const CONNECTIONS = {
+  ethernet: { name: "Ethernet", On: NetworkIcon, Off: NetworkSlashIcon },
+  wifi: { name: "Wi-Fi", On: WifiHighIcon, Off: WifiSlashIcon },
+  unknown: { name: "Internet", On: GlobeSimpleIcon, Off: GlobeSimpleXIcon },
+};
+
+/** Green or red. The icon also changes, for students who can't tell those apart. */
+function NetworkStatus() {
+  const online = useOnline();
+  const { name, On, Off } = CONNECTIONS[useConnectionKind() ?? "unknown"];
+  const Icon = online ? On : Off;
+  const label = online ? `${name}: connected` : `${name}: no internet. Keep working, your work is saved`;
+  return (
+    <span role="status" title={label} className={`shrink-0 ${online ? "text-primary dark:text-sidebar-primary" : "text-destructive"}`}>
+      <Icon weight="bold" className="size-5" aria-hidden />
+      <span className="sr-only">{label}</span>
+    </span>
+  );
 }
 
 export function TopBar() {
@@ -58,6 +79,7 @@ export function TopBar() {
           </Popover>
         )}
         <span className="max-w-80 truncate text-muted-foreground" title={student ?? undefined}>{student}</span>
+        <NetworkStatus />
         <TimeLeft />
         <ExamModeSwitch />
         <ThemeButton />

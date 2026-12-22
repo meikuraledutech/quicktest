@@ -22,6 +22,7 @@ export interface Student {
 
 const SORTS = {
   roll: { label: "Roll number", compare: (a: Student, b: Student) => a.row.roll.localeCompare(b.row.roll, undefined, { numeric: true }) },
+  name: { label: "Name", compare: (a: Student, b: Student) => (a.row.name ?? "").localeCompare(b.row.name ?? "") },
   solved: { label: "Most solved", compare: (a: Student, b: Student) => b.row.solved - a.row.solved },
   idle: { label: "Most idle", compare: (a: Student, b: Student) => b.now.idleMs - a.now.idleMs },
   warnings: { label: "Most warnings", compare: (a: Student, b: Student) => b.row.warnings - a.row.warnings },
@@ -120,7 +121,7 @@ export function Progress({ onSignOut }: { onSignOut: () => void }) {
     [rows, clock],
   );
   const shown = students
-    .filter(({ row }) => row.roll.includes(search.trim().toUpperCase()))
+    .filter(({ row }) => `${row.roll}\n${row.name ?? ""}`.includes(search.trim().toUpperCase()))
     .sort((a, b) => SORTS[sort].compare(a, b) || SORTS.roll.compare(a, b));
   const count = (status: Status) => students.filter((s) => s.now.status === status).length;
   const open = students.find((s) => s.row.$id === openId);
@@ -149,7 +150,7 @@ export function Progress({ onSignOut }: { onSignOut: () => void }) {
       <div className="flex min-h-0 flex-1">
         <main className="min-w-0 flex-1 overflow-auto">
           <div className="flex flex-wrap items-center gap-4 p-4">
-            <Input aria-label="Search roll numbers" placeholder="Search roll numbers" className="w-56" value={search} onChange={(e) => setSearch(e.target.value)} />
+            <Input aria-label="Search names and roll numbers" placeholder="Search names and roll numbers" className="w-64" value={search} onChange={(e) => setSearch(e.target.value)} />
             <label className="flex items-center gap-2">
               Sort by
               <select className="h-8 border bg-background px-2" value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
@@ -169,11 +170,11 @@ export function Progress({ onSignOut }: { onSignOut: () => void }) {
             <thead className="bg-muted text-muted-foreground">
               <tr>
                 <th className={cell}>Roll number</th>
+                <th className={cell}>Name</th>
                 <th className={cell}>Status</th>
                 <th className={number}>Solved</th>
                 <th className={cell}>Working on</th>
                 <th className={number}>Idle</th>
-                <th className={number}>Outside the window</th>
                 <th className={number}>Warnings</th>
                 <th className={number}>Time left</th>
               </tr>
@@ -186,6 +187,7 @@ export function Progress({ onSignOut }: { onSignOut: () => void }) {
                       {row.roll}
                     </button>
                   </td>
+                  <td className={cell}>{row.name}</td>
                   <td className={cell}>
                     <StatusText now={now} />
                   </td>
@@ -196,7 +198,6 @@ export function Progress({ onSignOut }: { onSignOut: () => void }) {
                     {row.phase === "running" && `${details.order.indexOf(row.currentId) + 1}. ${titles[row.currentId] ?? row.currentId}`}
                   </td>
                   <td className={number}>{duration(now.idleMs)}</td>
-                  <td className={number}>{duration(now.awayMs)}</td>
                   <td className={cn(number, row.warnings > 0 && "font-medium text-destructive")}>{row.warnings}</td>
                   <td className={number}>{row.phase === "running" && duration(now.leftMs)}</td>
                 </tr>
@@ -205,7 +206,7 @@ export function Progress({ onSignOut }: { onSignOut: () => void }) {
           </table>
           {shown.length === 0 && (
             <p className="p-4 text-muted-foreground">
-              {!loaded ? "Loading…" : students.length ? "No roll number matches." : "Nobody has started a test in the last day. Students appear here when they start."}
+              {!loaded ? "Loading…" : students.length ? "No name or roll number matches." : "Nobody has started a test in the last day. Students appear here when they start."}
             </p>
           )}
         </main>

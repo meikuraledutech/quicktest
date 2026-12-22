@@ -4,6 +4,7 @@
 import { totalWarnings, type WarningCounts } from "@/guard/warningTypes";
 import { student } from "@/student/student";
 import { summarize } from "./history";
+import { network, setOnline } from "./network";
 import { test, type Score, type TestState } from "./store";
 
 /** The address must also be in `connect-src` in src-tauri/tauri.conf.json. */
@@ -12,8 +13,10 @@ const TIMEOUT_MS = 10_000;
 const LOOK_EVERY_MS = 1000;
 /** After a change, but no more often than this. */
 const MIN_GAP_MS = 5000;
-/** With no change, so staff can tell a quiet student from one who is offline. Also the wait after a failure. */
+/** With no change, so staff can tell a quiet student from one who is offline. Also the wait after a refusal. */
 export const BEAT_MS = 30_000;
+/** Without internet: often, so the student soon sees that it is back. */
+const OFFLINE_RETRY_MS = 10_000;
 
 /** The part of a report that is saved as JSON. */
 export interface ReportDetails {
@@ -30,6 +33,7 @@ export interface ReportDetails {
 export interface Report {
   id: string;
   roll: string;
+  name: string;
   testId: string;
   phase: Exclude<TestState["phase"], "start">;
   startedAt: string;
@@ -50,7 +54,7 @@ export interface Report {
   details: string;
 }
 
-export function makeReport(state: TestState, roll: string, now: number): Report | null {
+export function makeReport(state: TestState, { roll, name }: { roll: string; name: string }, now: number): Report | null {
   const { phase, attemptId, questions, status, scores, away, endsAt } = state;
   if (phase === "start" || !attemptId) return null;
   const time = summarize(state.history);
@@ -70,6 +74,7 @@ export function makeReport(state: TestState, roll: string, now: number): Report 
   return {
     id: attemptId,
     roll,
+    name,
     testId: state.testId,
     phase,
     startedAt: new Date(time.startedAt ?? now).toISOString(),
@@ -95,26 +100,26 @@ export function startReporting(): () => void {
   let failed = false;
   let sending = false;
   /** Kept after signing out, so the result still gets sent. */
-  let owner = { attemptId: "", roll: "" };
+  let owner = { attemptId: "", roll: "", name: "" };
 
   async function look() {
     if (sending) return;
     const state = test.state;
     const now = Date.now();
-    const { roll } = student.state;
-    if (roll) owner = { attemptId: state.attemptId, roll };
+    const { roll, name } = student.state;
+    if (roll) owner = { attemptId: state.attemptId, roll, name };
     if (owner.attemptId !== state.attemptId) return;
     const wait = now - triedAt;
-    if (wait < (failed ? BEAT_MS : MIN_GAP_MS)) return;
+    if (wait < (!failed ? MIN_GAP_MS : network.state ? BEAT_MS : OFFLINE_RETRY_MS)) return;
 
     const { attemptId, phase, currentId, status, scores, warnings, away, history } = state;
-    const key = JSON.stringify([attemptId, phase, currentId, status, scores, warnings, away, history.length]);
+    const key = JSON.stringify([attemptId, owner.name, phase, currentId, status, scores, warnings, away, history.length]);
     const code = attemptId + JSON.stringify(state.code);
     const running = phase === "running";
     const codeDue = code !== sent.code && (!running || now - codeAt >= BEAT_MS);
     const beatDue = running && roll !== null && wait >= BEAT_MS;
     if (key === sent.key && !codeDue && !beatDue) return;
-    const report = makeReport(state, owner.roll, now);
+    const report = makeReport(state, owner, now);
     if (!report) return;
 
     sending = true;
@@ -125,7 +130,11 @@ export function startReporting(): () => void {
         headers: { "content-type": "application/json" },
         body: JSON.stringify(codeDue ? { ...report, code: JSON.stringify(state.code) } : report),
         signal: AbortSignal.timeout(TIMEOUT_MS),
+      }).catch((e) => {
+        setOnline(false);
+        throw e;
       });
+      setOnline(true); // even if it refuses the report
       if (!reply.ok) throw new Error(`${reply.status} ${await reply.text()}`);
       failed = false;
       sent = { key, code: codeDue ? code : sent.code };
@@ -138,7 +147,14 @@ export function startReporting(): () => void {
     }
   }
 
+  // Back online: send what is waiting at once.
+  const { unsubscribe } = network.subscribe((online) => {
+    if (online && failed) triedAt = -Infinity;
+  });
   void look();
   const timer = setInterval(() => void look(), LOOK_EVERY_MS);
-  return () => clearInterval(timer);
+  return () => {
+    unsubscribe();
+    clearInterval(timer);
+  };
 }

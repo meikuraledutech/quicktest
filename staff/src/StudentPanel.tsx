@@ -40,7 +40,10 @@ export function StudentPanel({ student, titles, onClose }: { student: Student; t
   return (
     <aside aria-label={row.roll} className="flex w-[30rem] max-w-full shrink-0 flex-col border-l">
       <div className="flex items-center gap-4 border-b py-2 pr-2 pl-4">
-        <h2 className="text-lg font-semibold">{row.roll}</h2>
+        <div className="min-w-0">
+          <h2 className="text-lg font-semibold break-words">{row.name || row.roll}</h2>
+          {row.name && <p className="text-muted-foreground">{row.roll}</p>}
+        </div>
         <StatusText now={now} />
         <Button variant="ghost" size="sm" className="ml-auto" onClick={onClose} aria-label="Close">
           <XIcon />
@@ -58,8 +61,6 @@ export function StudentPanel({ student, titles, onClose }: { student: Student; t
           <dd className="text-right">{row.tried}</dd>
           <dt>Idle</dt>
           <dd className="text-right">{duration(now.idleMs)}</dd>
-          <dt>Outside the window</dt>
-          <dd className="text-right">{duration(now.awayMs)}</dd>
         </dl>
         <section className="space-y-3">
           <h3 className="font-semibold">Warnings: {row.warnings}</h3>

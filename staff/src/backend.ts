@@ -11,7 +11,8 @@ const account = new Account(client);
 const tables = new TablesDB(client);
 const realtime = new Realtime(client);
 
-export type ProgressRow = Models.Row & Omit<Report, "id">;
+/** Attempts from before names were asked for have no name. */
+export type ProgressRow = Models.Row & Omit<Report, "id" | "name"> & { name: string | null };
 
 /** Whether someone is signed in who may see the progress. Throws if they aren't in the staff team. */
 export async function signedIn(): Promise<boolean> {

@@ -6,6 +6,7 @@ import { MissingQuestionsScreen } from "@/screens/LoadTest";
 import { LoginScreen } from "@/screens/LoginScreen";
 import { StartScreen } from "@/screens/StartScreen";
 import { useRoll } from "@/student/student";
+import { watchNetwork } from "@/test/network";
 import { startReporting } from "@/test/report";
 import { test, useTest } from "@/test/store";
 import { Workspace } from "@/workspace/Workspace";
@@ -35,6 +36,7 @@ function useLatestNotes() {
 
 export default function App() {
   useLatestNotes();
+  useEffect(watchNetwork, []);
   useEffect(startReporting, []);
   const lockProblem = useLockdown();
   return (

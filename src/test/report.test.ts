@@ -9,6 +9,7 @@ const MIN = 60 * SEC;
 const TEST = { id: "t1", title: "My test", minutes: 45, idleAfterMinutes: 2, questions: SAMPLE_QUESTIONS };
 let store: typeof import("./store");
 let report: typeof import("./report");
+let network: typeof import("./network");
 let sent: Record<string, any>[] = [];
 let online = true;
 let stop = () => {};
@@ -29,13 +30,14 @@ beforeAll(async () => {
   vi.useFakeTimers();
   store = await import("./store");
   report = await import("./report");
+  network = await import("./network");
 });
 
 let next = 100;
 beforeEach(() => {
   sent = [];
   online = true;
-  store.signIn(`r${next++}`);
+  store.signIn(`r${next++}`, "Priya S.");
   stop = report.startReporting();
 });
 afterEach(() => stop());
@@ -51,7 +53,7 @@ it("sends nothing before the test, then a report the function accepts", async ()
   await wait(2 * SEC);
   expect(sent).toHaveLength(1);
   expect(check(last()).problem).toBeUndefined();
-  expect(last()).toMatchObject({ phase: "running", testId: "t1", total: 5, solved: 0, tried: 1, warnings: 0, away: null });
+  expect(last()).toMatchObject({ phase: "running", name: "PRIYA S.", testId: "t1", total: 5, solved: 0, tried: 1, warnings: 0, away: null });
   expect(last().leftMs).toBeGreaterThan(44 * MIN);
   expect(JSON.parse(last().code)).toEqual({ "two-sum": "mine" });
 });
@@ -86,6 +88,28 @@ it("catches up after being offline", async () => {
   expect(codes).toEqual([{}, { "two-sum": "written offline" }]);
 });
 
+it("knows whether the internet works, and sends at once when it is back", async () => {
+  store.startTest(TEST);
+  await wait(6 * SEC);
+  expect(network.network.state).toBe(true);
+  online = false;
+  store.leave("tab");
+  await wait(2 * SEC);
+  expect(network.network.state).toBe(false);
+  online = true;
+  await wait(11 * SEC); // the browser noticed nothing
+  expect(network.network.state).toBe(true);
+  online = false;
+  store.comeBack();
+  await wait(6 * SEC);
+  const before = sent.length;
+  online = true;
+  network.setOnline(true); // the browser noticed
+  await wait(2 * SEC);
+  expect(sent.length).toBe(before + 1);
+  expect(last().away).toBeNull();
+});
+
 it("sends the result even if the student signs out at once, then stops", async () => {
   store.startTest(TEST);
   await wait(6 * SEC);
@@ -105,8 +129,10 @@ it("refuses wrong reports", async () => {
   store.startTest(TEST);
   await wait(2 * SEC);
   const good = last();
+  const { name: _name, ...older } = good; // from an app that doesn't ask for names
+  expect(check(older).row.name).toBe("");
   for (const [name, value] of [
-    ["id", "../../notes"], ["roll", "<b>"], ["solved", -1], ["phase", "start"], ["details", "{"], ["details", "{}"], ["code", "[1]"], ["code", '{"a":1}'],
+    ["id", "../../notes"], ["roll", "<b>"], ["name", "<b>"], ["solved", -1], ["phase", "start"], ["details", "{"], ["details", "{}"], ["code", "[1]"], ["code", '{"a":1}'],
   ]) {
     expect(check({ ...good, [name as string]: value }).problem).toBe(name);
   }

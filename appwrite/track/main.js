@@ -25,6 +25,8 @@ const oneOf = (...values) => (v) => values.includes(v);
 
 const COLUMNS = {
   roll: text(20, /^[A-Z0-9][A-Z0-9/-]{2,19}$/),
+  /** Empty from a student who signed in before names were asked for. */
+  name: text(60, /^(\p{L}[\p{L}\p{M} .'’-]*)?$/u),
   testId: text(36, /./),
   phase: oneOf("running", "grading", "done"),
   startedAt: (v) => text(30)(v) && !Number.isNaN(Date.parse(v)),
@@ -53,10 +55,11 @@ const COLUMNS = {
 /** The row to save, or what's wrong with it. */
 export function check(body) {
   if (!body || !text(36, /^[a-f0-9]{32}$/)(body.id)) return { problem: "id" };
+  const report = { name: "", ...body }; // older apps don't send a name
   const row = {};
   for (const [name, right] of Object.entries(COLUMNS)) {
-    if (!right(body[name])) return { problem: name };
-    row[name] = body[name];
+    if (!right(report[name])) return { problem: name };
+    row[name] = report[name];
   }
   if (body.code !== undefined && !json(MAX_CODE, (c) => isMap(c, text(MAX_CODE)))(body.code)) return { problem: "code" };
   return { row };
