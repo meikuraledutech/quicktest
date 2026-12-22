@@ -8,7 +8,7 @@ import { message } from "./App";
 import { readCode } from "./backend";
 import { clockTime, dateTime, StatusText, type Student } from "./Progress";
 
-/** The app sends the code at most this often. */
+/** The app sends the code every 2 minutes. Looking more often shows it soon after it arrives. */
 const CODE_EVERY_MS = 30_000;
 
 export type PanelView = "details" | "logs";

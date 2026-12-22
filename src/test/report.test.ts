@@ -58,15 +58,17 @@ it("sends nothing before the test, then a report the function accepts", async ()
   expect(JSON.parse(last().code)).toEqual({ "two-sum": "mine" });
 });
 
-it("reports changes within seconds, and otherwise every 30 seconds without the code", async () => {
+it("reports every 30 seconds during the test, without the code when it is the same", async () => {
   store.startTest(TEST);
   await wait(10 * SEC);
   expect(sent).toHaveLength(1);
   store.leave("tab");
-  await wait(2 * SEC);
+  await wait(15 * SEC);
+  expect(sent).toHaveLength(1);
+  await wait(6 * SEC);
   expect(last()).toMatchObject({ away: "tab", warnings: 1 });
   store.comeBack();
-  await wait(6 * SEC);
+  await wait(31 * SEC);
   expect(last().away).toBeNull();
   const before = sent.length;
   await wait(5 * MIN);
@@ -94,14 +96,14 @@ it("knows whether the internet works, and sends at once when it is back", async 
   expect(network.network.state).toBe(true);
   online = false;
   store.leave("tab");
-  await wait(2 * SEC);
+  await wait(26 * SEC);
   expect(network.network.state).toBe(false);
   online = true;
   await wait(11 * SEC); // the browser noticed nothing
   expect(network.network.state).toBe(true);
   online = false;
   store.comeBack();
-  await wait(6 * SEC);
+  await wait(31 * SEC);
   const before = sent.length;
   online = true;
   network.setOnline(true); // the browser noticed
@@ -143,21 +145,21 @@ it("sends when each question was solved, and when time ran out", async () => {
   expect(check(last()).problem).toBeUndefined();
 });
 
-it("sends new log entries within seconds, and each page only when it changed", async () => {
+it("sends the whole log, and each page only when it changed", async () => {
   store.startTest(TEST);
   await wait(6 * SEC);
   expect(last().log[0].entries.map((e: { type: string }) => e.type)).toEqual(["signedIn", "started", "opened"]);
   online = false;
   for (let i = 0; i < 330; i++) store.recordBlocked("copy");
-  await wait(20 * SEC);
+  await wait(2 * MIN);
   online = true;
-  await wait(30 * SEC);
+  await wait(5 * MIN);
   const pages: Record<number, unknown[]> = {};
   for (const { log } of sent) for (const { page, entries } of log) pages[page] = entries;
   expect(Object.values(pages).flat()).toEqual(store.test.state.history);
   expect(Math.max(...sent.map((r) => r.log.length))).toBe(4);
   store.setCode("two-sum", "mine");
-  await wait(6 * SEC);
+  await wait(31 * SEC);
   expect(last().log).toHaveLength(1);
   expect(last().log[0].entries.at(-1)).toMatchObject({ type: "wrote", questionId: "two-sum" });
   const checked = check(last());
@@ -165,6 +167,24 @@ it("sends new log entries within seconds, and each page only when it changed", a
   expect(checked.log).toEqual(last().log);
   await wait(31 * SEC);
   expect(last().log).toEqual([]);
+});
+
+it("sends the code and the log at most every 2 minutes, and at once when the test ends", async () => {
+  store.startTest(TEST);
+  for (let i = 0; i < 20 * 60; i++) {
+    store.setCode("two-sum", `version ${i}`);
+    if (i % 10 === 0) store.recordBlocked("copy");
+    await wait(SEC);
+  }
+  expect(sent.length).toBeLessThanOrEqual(41);
+  expect(sent.filter((r) => r.code).length).toBeLessThanOrEqual(11);
+  expect(sent.filter((r) => r.log.length > 0).length).toBeLessThanOrEqual(11);
+  await wait(40 * SEC);
+  store.setCode("two-sum", "last");
+  store.submitTest("submitted");
+  await wait(6 * SEC);
+  expect(JSON.parse(last().code)).toEqual({ "two-sum": "last" });
+  expect(last().log.at(-1).entries.at(-1).type).toBe("submitted");
 });
 
 it("refuses wrong reports", async () => {

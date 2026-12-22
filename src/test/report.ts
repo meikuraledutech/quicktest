@@ -12,12 +12,15 @@ import { test, type Score, type TestState } from "./store";
 const URL = "https://quicktest-track.sgp.appwrite.run/";
 const TIMEOUT_MS = 10_000;
 const LOOK_EVERY_MS = 1000;
-/** After a change, but no more often than this. */
-const MIN_GAP_MS = 5000;
+/** Once the test is over: the result goes out within seconds. */
+const FINISHED_GAP_MS = 5000;
 /** Pages of the log in one report. Only a long log that is sent again has more. */
 const MAX_PAGES = 4;
-/** With no change, so staff can tell a quiet student from one who is offline. Also the wait after a refusal. */
+/** During the test, changed or not, so staff can tell a quiet student from one who is offline. Also the wait
+ *  after a refusal. Every report is a database write, and Appwrite limits those per month. */
 export const BEAT_MS = 30_000;
+/** The code and the log are a write each, so during the test they go less often. */
+const DETAILS_EVERY_MS = 120_000;
 /** Without internet: often, so the student soon sees that it is back. */
 const OFFLINE_RETRY_MS = 10_000;
 
@@ -112,7 +115,8 @@ export function startReporting(): () => void {
   /** The log's pages as JSON, as staff have them. */
   let sentLog = { attemptId: "", pages: [] as string[] };
   let triedAt = -Infinity;
-  let codeAt = -Infinity;
+  /** When the code and the log were last sent. */
+  let detailsAt = -Infinity;
   let failed = false;
   let sending = false;
   /** Kept after signing out, so the result still gets sent. */
@@ -126,25 +130,25 @@ export function startReporting(): () => void {
     if (roll) owner = { attemptId: state.attemptId, roll, name };
     if (owner.attemptId !== state.attemptId) return;
     const wait = now - triedAt;
-    if (wait < (!failed ? MIN_GAP_MS : network.state ? BEAT_MS : OFFLINE_RETRY_MS)) return;
-
     const { attemptId, phase, currentId, status, scores, warnings, away, history } = state;
+    const running = phase === "running";
+    const gap = failed && !network.state ? OFFLINE_RETRY_MS : failed || running ? BEAT_MS : FINISHED_GAP_MS;
+    const firstReport = sentLog.attemptId !== attemptId; // staff have nothing of this attempt yet
+    if (wait < gap && !(firstReport && !failed)) return;
+
     const key = JSON.stringify([attemptId, owner.name, phase, currentId, status, scores, warnings, away, history.length]);
     const code = attemptId + JSON.stringify(state.code);
-    const running = phase === "running";
-    const codeDue = code !== sent.code && (!running || now - codeAt >= BEAT_MS);
+    const detailsDue = !running || firstReport || now - detailsAt >= DETAILS_EVERY_MS;
+    const codeDue = detailsDue && code !== sent.code;
     const beatDue = running && roll !== null && wait >= BEAT_MS;
-    const known = sentLog.attemptId === attemptId ? sentLog.pages : [];
-    // The last page also changes with each key press, which can wait for the next report.
-    const logDue = known.length > 0 && known.length < logPages(history).length;
-    if (key === sent.key && !codeDue && !beatDue && !logDue) return;
-    const report = makeReport(state, owner, now);
-    if (!report) return;
-
-    const log = logPages(history)
+    const known = firstReport ? [] : sentLog.pages;
+    const log = (detailsDue ? logPages(history) : [])
       .map((entries, page) => ({ page, entries, json: JSON.stringify(entries) }))
       .filter(({ page, json }) => json !== known[page])
       .slice(0, MAX_PAGES);
+    if (key === sent.key && !codeDue && !beatDue && log.length === 0) return;
+    const report = makeReport(state, owner, now);
+    if (!report) return;
 
     sending = true;
     triedAt = now;
@@ -169,7 +173,7 @@ export function startReporting(): () => void {
       const pages = [...known];
       for (const { page, json } of log) pages[page] = json;
       sentLog = { attemptId, pages };
-      if (codeDue) codeAt = now;
+      if (codeDue || log.length > 0) detailsAt = now;
     } catch (e) {
       failed = true;
       console.warn("Couldn't send the progress. Trying again soon.", e);
