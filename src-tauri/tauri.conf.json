@@ -28,7 +28,7 @@
         "style-src": "'self' 'unsafe-inline'",
         "font-src": "'self' data:",
         "img-src": "'self' data:",
-        "connect-src": "'self' ipc: http://ipc.localhost https://sgp.cloud.appwrite.io",
+        "connect-src": "'self' ipc: http://ipc.localhost https://sgp.cloud.appwrite.io https://quicktest-track.sgp.appwrite.run",
         "object-src": "'none'",
         "frame-src": "'none'",
         "base-uri": "'none'",

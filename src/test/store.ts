@@ -4,7 +4,7 @@ import { runCase } from "@/python/runner";
 import { examMode } from "@/guard/examMode";
 import { movedHere } from "@/lib/savedState";
 import { NO_WARNINGS, type LeaveType, type WarningCounts, type WarningType } from "@/guard/warningTypes";
-import { cleanRoll, setStudent, student } from "@/student/student";
+import { cleanName, cleanRoll, setStudent, student } from "@/student/student";
 import { retypeLeave, type HistoryEvent } from "./history";
 import { countPassed, firstError, judge, type CaseOutcome } from "./judge";
 
@@ -21,7 +21,10 @@ export interface Score {
   total: number;
 }
 
-interface TestState {
+export interface TestState {
+  /** Names this attempt in reports to staff. Random, so nobody else can send reports for it. */
+  attemptId: string;
+  testId: string;
   /** This test's own copy, taken when it starts, so later changes to the questions don't touch it. Saved apart. */
   questions: Question[];
   title: string;
@@ -51,6 +54,8 @@ interface TestState {
 }
 
 const fresh: TestState = {
+  attemptId: "",
+  testId: "",
   questions: [],
   // Also for attempts saved before these came from the database.
   title: "Python Test 1",
@@ -134,10 +139,10 @@ export const findQuestion = (id: string): Question => {
 export const codeFor = (state: Pick<TestState, "code">, question: Question) => state.code[question.id] ?? question.starter;
 
 /** Opens the student's saved attempt, or a new one. */
-export function signIn(text: string) {
-  const roll = cleanRoll(text);
+export function signIn(rollText: string, name = "") {
+  const roll = cleanRoll(rollText);
   const attempt = load(roll);
-  setStudent(roll); // first, so the attempt is saved under this student
+  setStudent(roll, cleanName(name)); // first, so the attempt is saved under this student
   set(attempt);
   record({ type: "signedIn" });
 }
@@ -234,12 +239,14 @@ function shuffled<T>(items: T[]): T[] {
   return out;
 }
 
+const randomId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) => n.toString(16).padStart(2, "0")).join("");
+
 /** Each student gets the questions in an order of their own, and keeps it. */
-export function startTest({ title, minutes, idleAfterMinutes, questions }: Test) {
+export function startTest({ id, title, minutes, idleAfterMinutes, questions }: Test) {
   if (get().phase !== "start" || questions.length === 0) return;
   keepQuestions(shuffled(questions));
   const now = Date.now();
-  set({ title, idleAfterMinutes, phase: "running", endsAt: now + minutes * 60_000, lastActive: now });
+  set({ attemptId: randomId(), testId: id, title, idleAfterMinutes, phase: "running", endsAt: now + minutes * 60_000, lastActive: now });
   record({ type: "started" }, now);
   record({ type: "opened", questionId: get().currentId }, now);
 }

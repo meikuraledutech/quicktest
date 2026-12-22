@@ -2,7 +2,7 @@ import { Button } from "@/components/ui/button";
 import { useLoadedTest } from "@/content/test";
 import { useExamMode } from "@/guard/examMode";
 import { ExamModeSwitch } from "@/guard/ExamModeSwitch";
-import { useRoll } from "@/student/student";
+import { useStudentLabel } from "@/student/student";
 import { LoadTest } from "./LoadTest";
 import { signOut, startTest } from "@/test/store";
 import { ThemeButton } from "@/theme/ThemeButton";
@@ -14,7 +14,7 @@ function timeLimit(minutes: number): string {
 }
 
 export function StartScreen() {
-  const roll = useRoll();
+  const student = useStudentLabel();
   const { test, loading } = useLoadedTest();
   const known = loading ? null : test;
   const examMode = useExamMode();
@@ -28,7 +28,7 @@ export function StartScreen() {
         <div className="space-y-1">
           <h1 className="text-2xl font-semibold">{known?.title ?? "Quick Test"}</h1>
           <p className="text-sm text-muted-foreground">
-            {known && `Time: ${timeLimit(known.minutes)}. `}Signed in as {roll}.
+            {known && `Time: ${timeLimit(known.minutes)}. `}Signed in as {student}.
           </p>
         </div>
         <ul className="list-disc space-y-1.5 pl-5 text-sm">
@@ -37,7 +37,7 @@ export function StartScreen() {
           <li>Stay in this window. Switching tabs, windows or apps is recorded.</li>
           {examMode && <li>The screen locks when you start, until you submit or time runs out.</li>}
           <li>Copy and paste are off.</li>
-          <li>Your times are recorded, including when you are idle.</li>
+          <li>Your teachers can follow your progress, code, warnings and idle time while you work.</li>
           <li>Your code saves as you type.</li>
           <li>The timer keeps going if you close the app. At zero, your test is submitted.</li>
         </ul>

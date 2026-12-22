@@ -7,15 +7,16 @@ import { signIn } from "@/test/store";
 import { ThemeButton } from "@/theme/ThemeButton";
 
 export function LoginScreen() {
+  const [name, setName] = useState("");
   const [roll, setRoll] = useState("");
   const [password, setPassword] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
 
   function submit(e: FormEvent) {
     e.preventDefault();
-    const found = signInProblem(roll, password);
+    const found = signInProblem(name, roll, password);
     setProblem(found);
-    if (!found) signIn(roll);
+    if (!found) signIn(roll, name);
   }
 
   return (
@@ -27,11 +28,16 @@ export function LoginScreen() {
       <form onSubmit={submit} className="w-full max-w-xs space-y-5">
         <div className="space-y-1">
           <h1 className="text-2xl font-semibold">Quick Test</h1>
-          <p className="text-sm text-muted-foreground">Sign in with your college roll number.</p>
+          <p className="text-sm text-muted-foreground">Sign in with your name and college roll number.</p>
         </div>
         <label className="block space-y-1.5 text-sm font-medium">
+          <span>Name</span>
+          {/* Only looks like capitals while typing: changing the text itself would move the cursor. */}
+          <Input autoFocus required maxLength={60} autoComplete="off" autoCapitalize="characters" spellCheck={false} className="uppercase" value={name} onChange={(e) => setName(e.target.value)} />
+        </label>
+        <label className="block space-y-1.5 text-sm font-medium">
           <span>Roll number</span>
-          <Input autoFocus required autoComplete="off" autoCapitalize="characters" spellCheck={false} value={roll} onChange={(e) => setRoll(e.target.value)} />
+          <Input required autoComplete="off" autoCapitalize="characters" spellCheck={false} value={roll} onChange={(e) => setRoll(e.target.value)} />
         </label>
         <label className="block space-y-1.5 text-sm font-medium">
           <span>Password</span>

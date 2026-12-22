@@ -1,0 +1,113 @@
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
+import { SAMPLE_QUESTIONS } from "@/content/sampleQuestions";
+// The function that receives the reports: its checks must accept what the app sends.
+// @ts-expect-error plain JavaScript
+import { check } from "../../appwrite/track/main.js";
+
+const SEC = 1000;
+const MIN = 60 * SEC;
+const TEST = { id: "t1", title: "My test", minutes: 45, idleAfterMinutes: 2, questions: SAMPLE_QUESTIONS };
+let store: typeof import("./store");
+let report: typeof import("./report");
+let sent: Record<string, any>[] = [];
+let online = true;
+let stop = () => {};
+
+beforeAll(async () => {
+  const saved = new Map<string, string>();
+  vi.stubGlobal("localStorage", {
+    getItem: (k: string) => saved.get(k) ?? null,
+    setItem: (k: string, v: string) => void saved.set(k, v),
+    removeItem: (k: string) => void saved.delete(k),
+  });
+  vi.stubGlobal("fetch", async (_: string, { body }: { body: string }) => {
+    if (!online) throw new TypeError("offline");
+    sent.push(JSON.parse(body));
+    return new Response(null, { status: 204 });
+  });
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  vi.useFakeTimers();
+  store = await import("./store");
+  report = await import("./report");
+});
+
+let next = 100;
+beforeEach(() => {
+  sent = [];
+  online = true;
+  store.signIn(`r${next++}`);
+  stop = report.startReporting();
+});
+afterEach(() => stop());
+
+const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+const last = () => sent[sent.length - 1];
+
+it("sends nothing before the test, then a report the function accepts", async () => {
+  await wait(MIN);
+  expect(sent).toEqual([]);
+  store.startTest(TEST);
+  store.setCode("two-sum", "mine");
+  await wait(2 * SEC);
+  expect(sent).toHaveLength(1);
+  expect(check(last()).problem).toBeUndefined();
+  expect(last()).toMatchObject({ phase: "running", testId: "t1", total: 5, solved: 0, tried: 1, warnings: 0, away: null });
+  expect(last().leftMs).toBeGreaterThan(44 * MIN);
+  expect(JSON.parse(last().code)).toEqual({ "two-sum": "mine" });
+});
+
+it("reports changes within seconds, and otherwise every 30 seconds without the code", async () => {
+  store.startTest(TEST);
+  await wait(10 * SEC);
+  expect(sent).toHaveLength(1);
+  store.leave("tab");
+  await wait(2 * SEC);
+  expect(last()).toMatchObject({ away: "tab", warnings: 1 });
+  store.comeBack();
+  await wait(6 * SEC);
+  expect(last().away).toBeNull();
+  const before = sent.length;
+  await wait(5 * MIN);
+  expect(sent.length - before).toBe(10);
+  expect(last().code).toBeUndefined();
+  expect(last().quietMs).toBeGreaterThan(4 * MIN);
+});
+
+it("catches up after being offline", async () => {
+  store.startTest(TEST);
+  await wait(6 * SEC);
+  online = false;
+  store.setCode("two-sum", "written offline");
+  await wait(5 * MIN);
+  online = true;
+  await wait(31 * SEC);
+  expect(last().tried).toBe(1);
+  const codes = sent.filter((r) => r.code).map((r) => JSON.parse(r.code));
+  expect(codes).toEqual([{}, { "two-sum": "written offline" }]);
+});
+
+it("sends the result even if the student signs out at once, then stops", async () => {
+  store.startTest(TEST);
+  await wait(6 * SEC);
+  store.submitTest("submitted");
+  const scores = Object.fromEntries(SAMPLE_QUESTIONS.map((q, i) => [q.id, { passed: i === 0 ? 3 : 0, total: 3 }]));
+  store.test.setState((s) => ({ ...s, phase: "done", scores }));
+  store.signOut();
+  await wait(6 * SEC);
+  expect(last()).toMatchObject({ phase: "done", solved: 1, leftMs: 0 });
+  expect(check(last()).problem).toBeUndefined();
+  const before = sent.length;
+  await wait(5 * MIN);
+  expect(sent.length).toBe(before);
+});
+
+it("refuses wrong reports", async () => {
+  store.startTest(TEST);
+  await wait(2 * SEC);
+  const good = last();
+  for (const [name, value] of [
+    ["id", "../../notes"], ["roll", "<b>"], ["solved", -1], ["phase", "start"], ["details", "{"], ["details", "{}"], ["code", "[1]"], ["code", '{"a":1}'],
+  ]) {
+    expect(check({ ...good, [name as string]: value }).problem).toBe(name);
+  }
+});

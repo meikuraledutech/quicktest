@@ -22,9 +22,20 @@ beforeAll(async () => {
 beforeEach(() => saved.clear());
 
 it("accepts the roll number as the password, in any case", () => {
-  expect(student.signInProblem("22cs045", " 22CS045 ")).toBeNull();
-  expect(student.signInProblem("22cs045", "22cs046")).toContain("password is wrong");
-  expect(student.signInProblem("", "")).toContain("roll number");
+  expect(student.signInProblem("Priya", "22cs045", " 22CS045 ")).toBeNull();
+  expect(student.signInProblem("Priya", "22cs045", "22cs046")).toContain("password is wrong");
+  expect(student.signInProblem("Priya", "", "")).toContain("roll number");
+});
+
+it("needs a name, and keeps it in capitals until signing out", () => {
+  for (const name of ["", "  ", "P", "1234", "<b>"]) expect(student.signInProblem(name, "22cs045", "22cs045")).toContain("name");
+  for (const name of ["Priya S.", "D'Souza", "பிரியா"]) expect(student.signInProblem(name, "22cs045", "22cs045")).toBeNull();
+  store.signIn("z26", "  priya   s. ");
+  expect(student.student.state).toEqual({ roll: "Z26", name: "PRIYA S." });
+  expect(saved.get("quicktest.studentName")).toBe("PRIYA S.");
+  store.signOut();
+  expect(student.student.state).toEqual({ roll: null, name: "" });
+  expect(saved.has("quicktest.studentName")).toBe(false);
 });
 
 it("keeps each student's attempt apart", () => {

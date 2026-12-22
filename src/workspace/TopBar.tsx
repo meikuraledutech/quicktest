@@ -9,7 +9,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { ExamModeSwitch } from "@/guard/ExamModeSwitch";
 import { WarningList } from "@/guard/WarningList";
 import { totalWarnings } from "@/guard/warningTypes";
-import { useRoll } from "@/student/student";
+import { useStudentLabel } from "@/student/student";
 import { submitTest, useQuestions, useTest } from "@/test/store";
 import { ThemeButton } from "@/theme/ThemeButton";
 
@@ -37,7 +37,7 @@ export function TopBar() {
   const solved = useTest((s) => s.questions.filter((q) => s.status[q.id] === "solved").length);
   const warnings = useTest((s) => s.warnings);
   const warningCount = totalWarnings(warnings);
-  const roll = useRoll();
+  const student = useStudentLabel();
   const title = useTest((s) => s.title);
   const left = questions.length - solved;
   return (
@@ -57,7 +57,7 @@ export function TopBar() {
             </PopoverContent>
           </Popover>
         )}
-        <span className="text-muted-foreground">{roll}</span>
+        <span className="max-w-80 truncate text-muted-foreground" title={student ?? undefined}>{student}</span>
         <TimeLeft />
         <ExamModeSwitch />
         <ThemeButton />

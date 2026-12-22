@@ -1,0 +1,144 @@
+// Sends this student's progress to the "track" function (appwrite/track), for the staff page. Each report
+// is the whole picture, so one that gets lost doesn't matter: the next one replaces it.
+
+import { totalWarnings, type WarningCounts } from "@/guard/warningTypes";
+import { student } from "@/student/student";
+import { summarize } from "./history";
+import { test, type Score, type TestState } from "./store";
+
+/** The address must also be in `connect-src` in src-tauri/tauri.conf.json. */
+const URL = "https://quicktest-track.sgp.appwrite.run/";
+const TIMEOUT_MS = 10_000;
+const LOOK_EVERY_MS = 1000;
+/** After a change, but no more often than this. */
+const MIN_GAP_MS = 5000;
+/** With no change, so staff can tell a quiet student from one who is offline. Also the wait after a failure. */
+export const BEAT_MS = 30_000;
+
+/** The part of a report that is saved as JSON. */
+export interface ReportDetails {
+  idleAfterMinutes: number;
+  warnings: WarningCounts;
+  /** Question ids, in this student's order. */
+  order: string[];
+  status: TestState["status"];
+  /** Empty until the test is marked. */
+  scores: Record<string, Score>;
+}
+
+/** Times are lengths, not clock times: the student's clock may be wrong. */
+export interface Report {
+  id: string;
+  roll: string;
+  testId: string;
+  phase: Exclude<TestState["phase"], "start">;
+  startedAt: string;
+  leftMs: number;
+  currentId: string;
+  /** Passed Check. Once marked: passed every test. */
+  solved: number;
+  /** Has code of their own, but not solved. */
+  tried: number;
+  total: number;
+  /** Idle time that has ended. */
+  idleMs: number;
+  awayMs: number;
+  /** Since the last sign of activity. */
+  quietMs: number;
+  away: string | null;
+  warnings: number;
+  details: string;
+}
+
+export function makeReport(state: TestState, roll: string, now: number): Report | null {
+  const { phase, attemptId, questions, status, scores, away, endsAt } = state;
+  if (phase === "start" || !attemptId) return null;
+  const time = summarize(state.history);
+  const clock = Math.min(now, endsAt);
+  const since = (at: number) => Math.max(0, Math.round(clock - at));
+  const running = phase === "running";
+  const solved = questions.filter(({ id }) =>
+    phase === "done" ? scores[id]?.passed === scores[id]?.total : status[id] === "solved",
+  );
+  const details: ReportDetails = {
+    idleAfterMinutes: state.idleAfterMinutes,
+    warnings: state.warnings,
+    order: questions.map((q) => q.id),
+    status,
+    scores,
+  };
+  return {
+    id: attemptId,
+    roll,
+    testId: state.testId,
+    phase,
+    startedAt: new Date(time.startedAt ?? now).toISOString(),
+    leftMs: running ? Math.round(endsAt - clock) : 0,
+    currentId: state.currentId,
+    solved: solved.length,
+    tried: questions.filter((q) => status[q.id] && !solved.includes(q)).length,
+    total: questions.length,
+    idleMs: Math.round(time.idleMs),
+    awayMs: Math.round(time.awayMs) + (running && away ? since(away.since) : 0),
+    quietMs: running && !away ? since(state.lastActive) : 0,
+    away: running && away ? away.type : null,
+    warnings: totalWarnings(state.warnings),
+    details: JSON.stringify(details),
+  };
+}
+
+/** Starts sending. Returns a function that stops it. */
+export function startReporting(): () => void {
+  let sent = { key: "", code: "" };
+  let triedAt = -Infinity;
+  let codeAt = -Infinity;
+  let failed = false;
+  let sending = false;
+  /** Kept after signing out, so the result still gets sent. */
+  let owner = { attemptId: "", roll: "" };
+
+  async function look() {
+    if (sending) return;
+    const state = test.state;
+    const now = Date.now();
+    const { roll } = student.state;
+    if (roll) owner = { attemptId: state.attemptId, roll };
+    if (owner.attemptId !== state.attemptId) return;
+    const wait = now - triedAt;
+    if (wait < (failed ? BEAT_MS : MIN_GAP_MS)) return;
+
+    const { attemptId, phase, currentId, status, scores, warnings, away, history } = state;
+    const key = JSON.stringify([attemptId, phase, currentId, status, scores, warnings, away, history.length]);
+    const code = attemptId + JSON.stringify(state.code);
+    const running = phase === "running";
+    const codeDue = code !== sent.code && (!running || now - codeAt >= BEAT_MS);
+    const beatDue = running && roll !== null && wait >= BEAT_MS;
+    if (key === sent.key && !codeDue && !beatDue) return;
+    const report = makeReport(state, owner.roll, now);
+    if (!report) return;
+
+    sending = true;
+    triedAt = now;
+    try {
+      const reply = await fetch(URL, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(codeDue ? { ...report, code: JSON.stringify(state.code) } : report),
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+      if (!reply.ok) throw new Error(`${reply.status} ${await reply.text()}`);
+      failed = false;
+      sent = { key, code: codeDue ? code : sent.code };
+      if (codeDue) codeAt = now;
+    } catch (e) {
+      failed = true;
+      console.warn("Couldn't send the progress. Trying again soon.", e);
+    } finally {
+      sending = false;
+    }
+  }
+
+  void look();
+  const timer = setInterval(() => void look(), LOOK_EVERY_MS);
+  return () => clearInterval(timer);
+}

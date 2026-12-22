@@ -2,7 +2,7 @@
 
 A desktop app for running timed Python coding tests. Students solve problems in a built-in editor, their code runs on their own computer, and the screen stays locked until they submit or time runs out.
 
-Built with [Tauri](https://tauri.app/), React and TypeScript. Python runs inside the app through [Pyodide](https://pyodide.org/), so students don't need Python. They need internet to get the test before it starts, but not during it.
+Built with [Tauri](https://tauri.app/), React and TypeScript. Python runs inside the app through [Pyodide](https://pyodide.org/), so students don't need Python. They need internet to get the test before it starts. They can keep working without it during the test, but staff then can't follow them.
 
 ## What it does
 
@@ -10,6 +10,7 @@ Built with [Tauri](https://tauri.app/), React and TypeScript. Python runs inside
 - **Open book.** Searchable Python notes sit beside the editor. They load from [Appwrite](https://appwrite.io/), with a copy on the computer for when there is no internet.
 - **Timed.** The timer keeps going if the app is closed, and the test is submitted at zero.
 - **Saves as you type.** Reopening the app on the same computer brings the attempt back.
+- **Live progress for staff.** A private web page shows what each student is doing, with their solved questions, idle time, warnings, code and result.
 - **Marks at the end.** The result screen shows the tests passed for each question, a time report and any warnings.
 
 ### Exam mode
@@ -25,7 +26,8 @@ During a test, exam mode locks the screen, turns off copy and paste, and records
 ## Limits to know about
 
 - **Sign-in is a placeholder.** The password is the roll number, and it is checked only inside the app.
-- **Only the tests, questions and notes come from a server.** Attempts and results stay on the student's computer and aren't sent anywhere.
+- **Live progress is not proof.** Each student's computer reports its own numbers, and because sign-in is a placeholder, someone could report under another roll number.
+- **A result needs internet to reach staff.** If the student is offline at the end, it is sent once the app is open and online again, as long as nobody else has signed in on that computer.
 - **Hidden tests can be found.** The app marks tests on the student's computer, so it has to download the hidden tests and their answers. Anyone who knows the address can read them, before the test too.
 - **The lock is not absolute.** On Windows, for example, no app can block Ctrl+Alt+Del.
 
@@ -54,6 +56,8 @@ In development, exam mode is off at first, with a switch at the top right. If yo
 | --- | --- |
 | `pnpm tauri dev` | Runs the desktop app in development |
 | `pnpm dev` | Runs only the page, in a browser at `localhost:1420`, with no screen lock |
+| `pnpm staff` | Runs the staff page, in a browser at `localhost:1430` |
+| `pnpm staff:build` | Builds the staff page into `dist-staff` |
 | `pnpm tauri build` | Builds the installers |
 | `pnpm test` | Runs the frontend tests |
 | `cargo test` (in `src-tauri`) | Runs the Rust tests |
@@ -128,15 +132,32 @@ The app gets the latest notes when it opens, when a student signs in and after a
 
 To use your own Appwrite project, change the address and project ID in `src/content/appwrite.ts` and the address in `connect-src` in `src-tauri/tauri.conf.json`. Then add `tauri.localhost` as a Web platform in Appwrite, or the Windows app is refused.
 
+## Live progress
+
+During a test the app sends the student's progress and code to an Appwrite Function called `track`. It sends changes within about 5 seconds, and otherwise reports every 30 seconds. A student who hasn't been heard from for about a minute and a half shows as **No signal**. The start screen tells students about this.
+
+The function checks each report and saves it in the `progress` and `progressCode` tables, which only members of the **Staff** team can read. Its code is in `appwrite/track`. Changes there must be deployed to Appwrite separately.
+
+To let someone in:
+
+1. In the Appwrite console, create a user with an email and password under **Auth**.
+2. Add that user to the **Staff** team.
+
+Nothing deletes old progress. Remove rows from both tables when you no longer need them.
+
+To use your own Appwrite project, also change the address in `src/test/report.ts` and in `connect-src`, and the project in `staff/src/backend.ts`.
+
 ## Where things are
 
 | Path | Contents |
 | --- | --- |
 | `src/content` | Loading the test, its questions and the notes |
-| `src/test` | Test state, marking and history |
+| `src/test` | Test state, marking, history and progress reports |
 | `src/python` | The Python worker and the script that runs student code |
 | `src/guard` | Exam mode, warnings and activity tracking |
 | `src/workspace`, `src/screens` | The interface |
+| `staff` | The staff page, which is not part of the app |
+| `appwrite/track` | The function that saves progress |
 | `src-tauri/src/lockdown` | Screen lock for each platform |
 | `src-tauri/src/exam_desktop` | The separate Windows desktop |
 
