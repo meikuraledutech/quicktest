@@ -6,12 +6,11 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { QUESTIONS, TEST } from "@/content/test";
 import { ExamModeSwitch } from "@/guard/ExamModeSwitch";
 import { WarningList } from "@/guard/WarningList";
 import { totalWarnings } from "@/guard/warningTypes";
 import { useRoll } from "@/student/student";
-import { submitTest, useTest } from "@/test/store";
+import { submitTest, useQuestions, useTest } from "@/test/store";
 import { ThemeButton } from "@/theme/ThemeButton";
 
 function TimeLeft() {
@@ -27,21 +26,25 @@ function TimeLeft() {
     return () => clearInterval(timer);
   }, [endsAt]);
   const seconds = Math.max(0, Math.ceil((endsAt - now) / 1000));
-  const text = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+  const [h, m, s] = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60];
+  const two = (n: number) => String(n).padStart(2, "0");
+  const text = h ? `${h}:${two(m)}:${two(s)}` : `${m}:${two(s)}`;
   return <span className={`tabular-nums ${seconds < 300 ? "font-semibold text-destructive" : ""}`}>{text} left</span>;
 }
 
 export function TopBar() {
-  const solved = useTest((s) => QUESTIONS.filter((q) => s.status[q.id] === "solved").length);
+  const questions = useQuestions();
+  const solved = useTest((s) => s.questions.filter((q) => s.status[q.id] === "solved").length);
   const warnings = useTest((s) => s.warnings);
   const warningCount = totalWarnings(warnings);
   const roll = useRoll();
-  const left = QUESTIONS.length - solved;
+  const title = useTest((s) => s.title);
+  const left = questions.length - solved;
   return (
     <header className="flex h-12 shrink-0 items-center gap-6 border-b px-4 text-sm">
-      <h1 className="font-semibold">{TEST.title}</h1>
+      <h1 className="font-semibold">{title}</h1>
       <span className="text-muted-foreground">
-        {solved} of {QUESTIONS.length} done
+        {solved} of {questions.length} done
       </span>
       <div className="ml-auto flex items-center gap-3">
         {warningCount > 0 && (
@@ -64,7 +67,7 @@ export function TopBar() {
             <AlertDialogHeader>
               <AlertDialogTitle>Submit your test?</AlertDialogTitle>
               <AlertDialogDescription>
-                {left > 0 && `${left} of ${QUESTIONS.length} questions haven't passed Check yet. `}
+                {left > 0 && `${left} of ${questions.length} questions haven't passed Check yet. `}
                 You can't change your code after this.
               </AlertDialogDescription>
             </AlertDialogHeader>

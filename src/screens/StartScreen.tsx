@@ -1,13 +1,22 @@
 import { Button } from "@/components/ui/button";
-import { QUESTIONS, TEST } from "@/content/test";
+import { useLoadedTest } from "@/content/test";
 import { useExamMode } from "@/guard/examMode";
 import { ExamModeSwitch } from "@/guard/ExamModeSwitch";
 import { useRoll } from "@/student/student";
+import { LoadTest } from "./LoadTest";
 import { signOut, startTest } from "@/test/store";
 import { ThemeButton } from "@/theme/ThemeButton";
 
+/** 90 gives "1 hour 30 minutes". */
+function timeLimit(minutes: number): string {
+  const part = (n: number, unit: string) => (n ? [`${n} ${unit}${n === 1 ? "" : "s"}`] : []);
+  return [...part(Math.floor(minutes / 60), "hour"), ...part(minutes % 60, "minute")].join(" ");
+}
+
 export function StartScreen() {
   const roll = useRoll();
+  const { test, loading } = useLoadedTest();
+  const known = loading ? null : test;
   const examMode = useExamMode();
   return (
     <main className="flex h-screen items-center justify-center p-6">
@@ -17,9 +26,9 @@ export function StartScreen() {
       </div>
       <div className="w-full max-w-md space-y-5">
         <div className="space-y-1">
-          <h1 className="text-2xl font-semibold">{TEST.title}</h1>
+          <h1 className="text-2xl font-semibold">{known?.title ?? "Quick Test"}</h1>
           <p className="text-sm text-muted-foreground">
-            {QUESTIONS.length} questions, {TEST.minutes} minutes. Signed in as {roll}.
+            {known && `Time: ${timeLimit(known.minutes)}. `}Signed in as {roll}.
           </p>
         </div>
         <ul className="list-disc space-y-1.5 pl-5 text-sm">
@@ -32,14 +41,16 @@ export function StartScreen() {
           <li>Your code saves as you type.</li>
           <li>The timer keeps going if you close the app. At zero, your test is submitted.</li>
         </ul>
-        <div className="flex gap-2">
-          <Button size="lg" onClick={startTest}>
-            Start test
-          </Button>
-          <Button size="lg" variant="ghost" onClick={signOut}>
-            Sign out
-          </Button>
-        </div>
+        <LoadTest>
+          {(test) => (
+            <Button size="lg" onClick={() => startTest(test)}>
+              Start test: {test.questions.length} questions
+            </Button>
+          )}
+        </LoadTest>
+        <Button size="lg" variant="ghost" onClick={signOut}>
+          Sign out
+        </Button>
       </div>
     </main>
   );

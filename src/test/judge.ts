@@ -3,7 +3,7 @@ import type { CaseRun } from "@/python/runner";
 
 export interface CaseOutcome {
   status: "pass" | "wrong" | "error" | "timeout" | "skipped";
-  /** What the method returned, as JSON. */
+  /** What the method returned, as JSON. For a printing question, what it printed. */
   got?: string;
   error?: string;
   /** The code itself is broken (a syntax error, say), not its answer to this test. */
@@ -33,6 +33,9 @@ export function sameValue(a: Json, b: Json, anyOrder = false): boolean {
   return a === b;
 }
 
+/** Spaces at the end of a line and empty lines at the end can't be seen, so they don't count. */
+const tidy = (text: string) => text.replace(/[^\S\n]+$/gm, "").trimEnd();
+
 /** Runs the cases in order. Skips the rest once the code itself turns out broken, or a case
  *  times out or crashes Python: the others would most likely do the same, at several seconds each. */
 export async function judge(question: Question, code: string, cases: TestCase[], runCase: RunCase): Promise<CaseOutcome[]> {
@@ -59,8 +62,10 @@ export async function judge(question: Question, code: string, cases: TestCase[],
       outcomes.push({ status: "error", error, codeError, stdout });
       if (codeError) stuck = true;
     } else {
-      const pass = sameValue(JSON.parse(value) as Json, test.expected, question.anyOrder);
-      outcomes.push({ status: pass ? "pass" : "wrong", got: value, stdout });
+      const pass = question.printed
+        ? tidy(stdout) === tidy(String(test.expected))
+        : sameValue(JSON.parse(value) as Json, test.expected, question.anyOrder);
+      outcomes.push({ status: pass ? "pass" : "wrong", got: question.printed ? JSON.stringify(stdout) : value, stdout });
     }
   }
   return outcomes;

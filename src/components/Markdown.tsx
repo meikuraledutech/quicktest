@@ -10,7 +10,8 @@ const components: Components = {
   ol: ({ children }) => <ol className="list-decimal space-y-1 pl-5">{children}</ol>,
   code: ({ children }) => <code className="bg-muted px-1 py-0.5 font-mono text-[0.9em]">{children}</code>,
   pre: ({ children }) => (
-    <pre className="bg-muted p-3 font-mono text-xs leading-relaxed break-words whitespace-pre-wrap [&_code]:bg-transparent [&_code]:p-0 [&_code]:text-xs">
+    // Scrolls, never wraps: a wrapped line looks like two lines of Python. See .code-scroll in index.css.
+    <pre className="code-scroll overflow-x-auto bg-muted p-3 font-mono text-xs leading-relaxed whitespace-pre [&_code]:bg-transparent [&_code]:p-0 [&_code]:text-xs">
       {children}
     </pre>
   ),

@@ -13,5 +13,9 @@ export function showValue(value: Json): string {
   return String(value);
 }
 
+/** An answer to this question: printed text as it is, anything else the way Python writes it. */
+export const showAnswer = (question: Question, answer: Json) =>
+  question.printed ? String(answer).trimEnd() || "(nothing)" : showValue(answer);
+
 export const showArgs = (question: Question, test: TestCase) =>
   test.args.map((arg, i) => `${question.params[i]} = ${showValue(arg)}`).join("\n");

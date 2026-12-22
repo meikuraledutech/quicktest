@@ -1,22 +1,26 @@
 import { CheckIcon } from "@phosphor-icons/react";
-import { QUESTIONS } from "@/content/test";
-import { openQuestion, useTest } from "@/test/store";
+import { openQuestion, useQuestions, useTest } from "@/test/store";
 import { cn } from "@/lib/utils";
 
 const LABEL = { solved: "done", tried: "started", none: "not started" };
 
+/** With many questions, Next can open one whose number is out of view. */
+const showInStrip = (button: HTMLElement | null) => button?.scrollIntoView({ block: "nearest" });
+
 export function QuestionStrip() {
+  const questions = useQuestions();
   const currentId = useTest((s) => s.currentId);
   const status = useTest((s) => s.status);
   return (
     <nav aria-label="Questions" className="flex w-12 shrink-0 flex-col items-center gap-1 overflow-y-auto border-r py-2">
-      {QUESTIONS.map((q, i) => {
+      {questions.map((q, i) => {
         const state = status[q.id] ?? "none";
         const current = q.id === currentId;
         const label = `${i + 1}. ${q.title}, ${LABEL[state]}`;
         return (
           <button
             key={q.id}
+            ref={current ? showInStrip : undefined}
             type="button"
             title={label}
             aria-label={label}

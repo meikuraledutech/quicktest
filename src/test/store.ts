@@ -1,6 +1,5 @@
 import { createStore, useSelector } from "@tanstack/react-store";
-import { QUESTIONS, TEST } from "@/content/test";
-import type { Question } from "@/content/types";
+import type { Question, Test } from "@/content/types";
 import { runCase } from "@/python/runner";
 import { examMode } from "@/guard/examMode";
 import { movedHere } from "@/lib/savedState";
@@ -23,6 +22,10 @@ export interface Score {
 }
 
 interface TestState {
+  /** This test's own copy, taken when it starts, so later changes to the questions don't touch it. Saved apart. */
+  questions: Question[];
+  title: string;
+  idleAfterMinutes: number;
   phase: "start" | "running" | "grading" | "done";
   /** Clock time the test ends, so closing the app doesn't pause it. */
   endsAt: number;
@@ -48,9 +51,13 @@ interface TestState {
 }
 
 const fresh: TestState = {
+  questions: [],
+  // Also for attempts saved before these came from the database.
+  title: "Python Test 1",
+  idleAfterMinutes: 2,
   phase: "start",
   endsAt: 0,
-  currentId: QUESTIONS[0].id,
+  currentId: "",
   code: {},
   status: {},
   scores: {},
@@ -66,13 +73,24 @@ const fresh: TestState = {
 
 /** Each student's attempt is saved apart, so sharing a computer is safe. */
 const saveName = (roll: string) => `quicktest.attempt.${roll}`;
+/** Apart from the attempt, which is saved at every key press: the questions are long and don't change. */
+const questionsName = (roll: string) => `quicktest.attemptQuestions.${roll}`;
 
 function load(roll: string | null): TestState {
   try {
     const saved = JSON.parse((roll && localStorage.getItem(saveName(roll))) || "{}") as Partial<TestState>;
-    return { ...fresh, ...saved };
+    return { ...fresh, ...saved, questions: loadOwnQuestions(roll) };
   } catch {
     return fresh;
+  }
+}
+
+function loadOwnQuestions(roll: string | null): Question[] {
+  try {
+    const saved: unknown = JSON.parse((roll && localStorage.getItem(questionsName(roll))) || "[]");
+    return Array.isArray(saved) ? (saved as Question[]) : [];
+  } catch {
+    return [];
   }
 }
 
@@ -94,7 +112,7 @@ export const test = createStore<TestState>(examMode.state && !movedHere ? afterR
 
 function save() {
   const { roll } = student.state;
-  const { outputs: _outputs, busy: _busy, problem: _problem, ...saved } = test.state;
+  const { questions: _questions, outputs: _outputs, busy: _busy, problem: _problem, ...saved } = test.state;
   if (roll) localStorage.setItem(saveName(roll), JSON.stringify(saved));
 }
 save();
@@ -107,7 +125,12 @@ function set(change: Partial<TestState> | ((state: TestState) => Partial<TestSta
   test.setState((state) => ({ ...state, ...(typeof change === "function" ? change(state) : change) }));
 }
 
-export const findQuestion = (id: string): Question => QUESTIONS.find((q) => q.id === id) ?? QUESTIONS[0];
+/** This test's questions, in this student's order. Empty before it starts. */
+export const useQuestions = () => useTest((s) => s.questions);
+export const findQuestion = (id: string): Question => {
+  const { questions } = get();
+  return questions.find((q) => q.id === id) ?? questions[0];
+};
 export const codeFor = (state: Pick<TestState, "code">, question: Question) => state.code[question.id] ?? question.starter;
 
 /** Opens the student's saved attempt, or a new one. */
@@ -131,15 +154,14 @@ function record(event: Omit<HistoryEvent, "at">, at = Date.now()) {
   set((s) => ({ history: [...s.history, { at, ...event }] }));
 }
 
-const IDLE_MS = TEST.idleAfterMinutes * 60_000;
 /** Activity is noted at most this often, since each note is saved. */
 const NOTE_EVERY_MS = 5000;
 
 /** Writes down the idle spell that is ending now, if there was one. */
 function endIdle() {
-  const { phase, away, lastActive } = get();
+  const { phase, away, lastActive, idleAfterMinutes } = get();
   const ms = testClock() - lastActive;
-  if (phase === "running" && !away && ms >= IDLE_MS) record({ type: "idle", ms }, lastActive);
+  if (phase === "running" && !away && ms >= idleAfterMinutes * 60_000) record({ type: "idle", ms }, lastActive);
 }
 
 /** A key, click, scroll or mouse movement. */
@@ -189,9 +211,35 @@ export function recordBlocked(type: "copy" | "paste") {
   record({ type });
 }
 
-export function startTest() {
+/** Gives this student's test its own copy of the questions. */
+function keepQuestions(questions: Question[]) {
+  const { roll } = student.state;
+  if (roll) localStorage.setItem(questionsName(roll), JSON.stringify(questions));
+  const { currentId } = get();
+  set({ questions, currentId: questions.some((q) => q.id === currentId) ? currentId : questions[0].id });
+}
+
+/** For a test that has started but has lost its questions. */
+export function restoreQuestions({ questions }: Test) {
+  if (questions.length > 0 && get().questions.length === 0) keepQuestions(questions);
+}
+
+/** Every order is equally likely. */
+function shuffled<T>(items: T[]): T[] {
+  const out = [...items];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
+/** Each student gets the questions in an order of their own, and keeps it. */
+export function startTest({ title, minutes, idleAfterMinutes, questions }: Test) {
+  if (get().phase !== "start" || questions.length === 0) return;
+  keepQuestions(shuffled(questions));
   const now = Date.now();
-  set({ phase: "running", endsAt: now + TEST.minutes * 60_000, lastActive: now });
+  set({ title, idleAfterMinutes, phase: "running", endsAt: now + minutes * 60_000, lastActive: now });
   record({ type: "started" }, now);
   record({ type: "opened", questionId: get().currentId }, now);
 }
@@ -273,7 +321,7 @@ export async function gradeTest() {
   set({ problem: null });
   try {
     const scores: Record<string, Score> = {};
-    for (const question of QUESTIONS) {
+    for (const question of get().questions) {
       const cases = [...question.tests, ...question.hiddenTests];
       const code = codeFor(get(), question);
       // Untouched starter code scores nothing, whatever it happens to return.

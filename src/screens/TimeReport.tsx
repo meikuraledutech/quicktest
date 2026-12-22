@@ -1,14 +1,14 @@
-import { QUESTIONS } from "@/content/test";
+import type { Question } from "@/content/types";
 import { WARNING_LABELS } from "@/guard/warningTypes";
 import { duration, inOrder, summarize, type HistoryEvent } from "@/test/history";
-import { useTest } from "@/test/store";
+import { useQuestions, useTest } from "@/test/store";
 
 const dateTime = (at?: number) =>
   at === undefined ? "Not recorded" : new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "medium" });
 const clock = (at: number) => new Date(at).toLocaleTimeString(undefined, { timeStyle: "medium" });
 
-function describe({ type, ms = 0, questionId, result }: HistoryEvent): string {
-  const number = QUESTIONS.findIndex((q) => q.id === questionId) + 1;
+function describe({ type, ms = 0, questionId, result }: HistoryEvent, questions: Question[]): string {
+  const number = questions.findIndex((q) => q.id === questionId) + 1;
   switch (type) {
     case "signedIn":
       return "Signed in";
@@ -38,6 +38,7 @@ function describe({ type, ms = 0, questionId, result }: HistoryEvent): string {
 }
 
 export function TimeReport() {
+  const questions = useQuestions();
   const history = useTest((s) => s.history);
   const time = summarize(history);
   const rows = [
@@ -68,7 +69,7 @@ export function TimeReport() {
               <time dateTime={new Date(event.at).toISOString()} className="text-muted-foreground tabular-nums">
                 {clock(event.at)}
               </time>
-              <span>{describe(event)}</span>
+              <span>{describe(event, questions)}</span>
             </li>
           ))}
         </ol>

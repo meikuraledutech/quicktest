@@ -1,7 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { TEST } from "@/content/test";
 import { ExamModeSwitch } from "@/guard/ExamModeSwitch";
 import { signInProblem } from "@/student/student";
 import { signIn } from "@/test/store";
@@ -27,7 +26,7 @@ export function LoginScreen() {
       </div>
       <form onSubmit={submit} className="w-full max-w-xs space-y-5">
         <div className="space-y-1">
-          <h1 className="text-2xl font-semibold">{TEST.title}</h1>
+          <h1 className="text-2xl font-semibold">Quick Test</h1>
           <p className="text-sm text-muted-foreground">Sign in with your college roll number.</p>
         </div>
         <label className="block space-y-1.5 text-sm font-medium">

@@ -2,15 +2,15 @@ import { CaretLeftIcon, CaretRightIcon } from "@phosphor-icons/react";
 import { Markdown } from "@/components/Markdown";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { QUESTIONS } from "@/content/test";
 import type { Question } from "@/content/types";
-import { openQuestion } from "@/test/store";
-import { showArgs, showValue } from "./show";
+import { openQuestion, useQuestions } from "@/test/store";
+import { showAnswer, showArgs } from "./show";
 
 export function QuestionPanel({ question }: { question: Question }) {
-  const index = QUESTIONS.indexOf(question);
-  const previous = QUESTIONS[index - 1];
-  const next = QUESTIONS[index + 1];
+  const questions = useQuestions();
+  const index = questions.indexOf(question);
+  const previous = questions[index - 1];
+  const next = questions[index + 1];
   return (
     <section aria-label="Question" className="flex h-full flex-col">
       <div key={question.id} className="flex-1 space-y-4 overflow-y-auto p-4">
@@ -24,11 +24,11 @@ export function QuestionPanel({ question }: { question: Question }) {
         {question.tests.map((test, i) => (
           <div key={i} className="space-y-1.5">
             <h3 className="text-sm font-semibold">Example {i + 1}</h3>
-            <pre className="bg-muted p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap">
+            <pre className="code-scroll overflow-x-auto bg-muted p-3 font-mono text-xs leading-relaxed whitespace-pre">
               {showArgs(question, test)}
               {"\n"}
-              <span className="text-muted-foreground">returns </span>
-              {showValue(test.expected)}
+              <span className="text-muted-foreground">{question.printed ? "prints\n" : "returns "}</span>
+              {showAnswer(question, test.expected)}
             </pre>
           </div>
         ))}

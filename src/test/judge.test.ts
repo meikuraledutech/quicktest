@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { loadPyodide } from "pyodide";
 import { beforeAll, describe, expect, it } from "vitest";
-import { QUESTIONS } from "@/content/test";
+import { SAMPLE_QUESTIONS as QUESTIONS } from "@/content/sampleQuestions";
 import type { CaseReply } from "@/python/protocol";
 import { firstError, judge, sameValue } from "./judge";
 
@@ -111,4 +111,15 @@ it("fails code that crashes Python, without trying its other tests", async () =>
   const crashed = await judge(QUESTIONS[0], "", QUESTIONS[0].tests, async () => ({ kind: "crashed", message: "stack" }));
   expect(crashed.map((o) => o.status)).toEqual(["error", "skipped"]);
   expect(firstError(crashed)).toContain("made Python stop working: stack");
+});
+
+it("checks a printing question by what it prints", async () => {
+  const q = { ...QUESTIONS[0], method: "f", params: [], printed: true };
+  const status = async (line: string) =>
+    (await judge(q, `class Solution:\n  def f(self):\n    ${line}`, [{ args: [], expected: "  *\n***" }], runCase))[0].status;
+  expect(await status("print('  *'); print('***')")).toBe("pass");
+  expect(await status("print('  *  '); print('***', end=' '); print()")).toBe("pass"); // can't be seen
+  expect(await status("print('*'); print('***')")).toBe("wrong");
+  expect(await status("print('  *'); print(); print('***')")).toBe("wrong");
+  expect(await status("return '  *\\n***'")).toBe("wrong");
 });

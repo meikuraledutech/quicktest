@@ -21,7 +21,7 @@ beforeEach(() => {
 
 it("searches all the notes", async () => {
   const { notes, searchNotes } = await open();
-  expect(searchNotes(notes.state, "enumerate")).toHaveLength(1);
+  expect(searchNotes(notes.state, "enumerate")).toHaveLength(2);
   expect(searchNotes(notes.state, "STACK pop")[0]).toContain("stack.pop()");
   expect(searchNotes(notes.state, "zzz")).toEqual([]);
 });
@@ -41,7 +41,7 @@ it("shows the loaded notes, and keeps them for when there is no internet", async
 it("keeps the built-in notes when none can be loaded", async () => {
   const { notes, loadNotes } = await open();
   const builtIn = notes.state;
-  expect(builtIn).toHaveLength(5);
+  expect(builtIn).toHaveLength(11);
   online([]);
   await loadNotes(always);
   vi.stubGlobal("fetch", async () => new Response("{}", { status: 403 }));
@@ -54,6 +54,6 @@ it("doesn't change the notes if the test started while they were loading", async
   online([{ title: "Loops", body: "Go round." }]);
   const { notes, loadNotes } = await open();
   await loadNotes(() => false);
-  expect(notes.state).toHaveLength(5);
+  expect(notes.state).toHaveLength(11);
   expect(saved.size).toBe(0);
 });

@@ -2,11 +2,7 @@
 // last ones loaded are kept on this computer, and the files in ./notes are used until there are any.
 
 import { createStore, useSelector } from "@tanstack/react-store";
-
-/** Public: anyone may read the notes, and Appwrite refuses writes from the app. */
-const ROWS_URL = "https://sgp.cloud.appwrite.io/v1/tablesdb/quicktest/tables/notes/rows";
-const PROJECT = "6b28f7180019d4ab4979";
-const TIMEOUT_MS = 10_000;
+import { fetchRows } from "./appwrite";
 
 /** Starts with "quicktest.", so on Windows the exam's own process gets the same notes. See savedState.ts. */
 const KEY = "quicktest.notes";
@@ -32,17 +28,7 @@ export const notes = createStore<string[]>(savedNotes() ?? BUILT_IN);
 export const useNotes = () => useSelector(notes, (all) => all);
 
 async function fetchNotes(): Promise<string[]> {
-  const queries = [
-    { method: "orderAsc", attribute: "position" },
-    { method: "limit", values: [500] },
-  ];
-  const search = new URLSearchParams(queries.map((query) => ["queries[]", JSON.stringify(query)]));
-  const response = await fetch(`${ROWS_URL}?${search}`, {
-    headers: { "X-Appwrite-Project": PROJECT },
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-  });
-  if (!response.ok) throw new Error(`Appwrite answered ${response.status}`);
-  const { rows } = (await response.json()) as { rows: { title: string; body: string }[] };
+  const rows = await fetchRows<{ title: string; body: string }>("notes");
   return rows.map(({ title, body }) => `# ${title}\n\n${body.trim()}`);
 }
 

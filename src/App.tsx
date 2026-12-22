@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { loadNotes } from "@/content/notes";
 import { useLockdown } from "@/guard/useLockdown";
 import { GradingScreen, ResultScreen } from "@/screens/ResultScreen";
+import { MissingQuestionsScreen } from "@/screens/LoadTest";
 import { LoginScreen } from "@/screens/LoginScreen";
 import { StartScreen } from "@/screens/StartScreen";
 import { useRoll } from "@/student/student";
@@ -10,8 +11,10 @@ import { Workspace } from "@/workspace/Workspace";
 
 function Screen() {
   const phase = useTest((s) => s.phase);
+  const hasQuestions = useTest((s) => s.questions.length > 0);
   const roll = useRoll();
   if (!roll) return <LoginScreen />;
+  if (phase !== "start" && !hasQuestions) return <MissingQuestionsScreen />;
   if (phase === "running") return <Workspace />;
   if (phase === "grading") return <GradingScreen />;
   if (phase === "done") return <ResultScreen />;

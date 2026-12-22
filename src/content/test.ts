@@ -1,132 +1,88 @@
-import type { Question } from "./types";
+// The test students take: its title, its times and its questions. It comes from Appwrite, and the last
+// one loaded is kept on this computer for when there is no internet. A test that has started has its own
+// copy: see startTest.
 
-export const TEST = {
-  title: "Python Test 1",
-  minutes: 45,
-  /** No key, click, scroll or mouse movement for this long counts as idle. */
-  idleAfterMinutes: 2,
-};
+import { createStore, useSelector } from "@tanstack/react-store";
+import { fetchRows } from "./appwrite";
+import type { Question, Test, TestCase } from "./types";
 
-export const QUESTIONS: Question[] = [
-  {
-    id: "contains-duplicate",
-    title: "Contains Duplicate",
-    difficulty: "Easy",
-    description: `Given a list of numbers \`nums\`, return \`True\` if any number appears more than once. Return \`False\` if every number is different.`,
-    starter: `class Solution:
-    def contains_duplicate(self, nums: list[int]) -> bool:
-        pass
-`,
-    method: "contains_duplicate",
-    params: ["nums"],
-    tests: [
-      { args: [[1, 2, 3, 1]], expected: true },
-      { args: [[1, 2, 3, 4]], expected: false },
-    ],
-    hiddenTests: [
-      { args: [[]], expected: false },
-      { args: [[7]], expected: false },
-      { args: [[-1, 0, -1]], expected: true },
-      { args: [[0, 0]], expected: true },
-    ],
-  },
-  {
-    id: "valid-palindrome",
-    title: "Valid Palindrome",
-    difficulty: "Easy",
-    description: `Return \`True\` if the text \`s\` reads the same forwards and backwards.
+/** Not "quicktest.test": an early version kept a student's attempt there, and some computers still have it. */
+const KEY = "quicktest.loadedTest";
 
-Ignore upper and lower case, and ignore everything that isn't a letter or a digit. Text with no letters or digits counts as a palindrome.`,
-    starter: `class Solution:
-    def is_palindrome(self, s: str) -> bool:
-        pass
-`,
-    method: "is_palindrome",
-    params: ["s"],
-    tests: [
-      { args: ["Never odd or even!"], expected: true },
-      { args: ["race a car"], expected: false },
-    ],
-    hiddenTests: [
-      { args: [""], expected: true },
-      { args: [" ,. "], expected: true },
-      { args: ["0P"], expected: false },
-      { args: ["1a2A1"], expected: true },
-    ],
-  },
-  {
-    id: "two-sum",
-    title: "Two Sum",
-    difficulty: "Easy",
-    description: `Given a list of numbers \`nums\` and a number \`target\`, return the **indexes** of the two numbers that add up to \`target\`.
+interface Loaded {
+  /** null: none on this computer yet. */
+  test: Test | null;
+  loading: boolean;
+  /** Why the latest one couldn't be loaded. */
+  problem: string | null;
+}
 
-There is always exactly one answer, and you can't use the same index twice. Return the two indexes in any order.`,
-    starter: `class Solution:
-    def two_sum(self, nums: list[int], target: int) -> list[int]:
-        pass
-`,
-    method: "two_sum",
-    params: ["nums", "target"],
-    anyOrder: true,
-    tests: [
-      { args: [[2, 7, 11, 15], 9], expected: [0, 1] },
-      { args: [[3, 2, 4], 6], expected: [1, 2] },
-    ],
-    hiddenTests: [
-      { args: [[3, 3], 6], expected: [0, 1] },
-      { args: [[-3, 4, 3, 90], 0], expected: [0, 2] },
-      { args: [[0, 4, 3, 0], 0], expected: [0, 3] },
-      { args: [[1, 5, 8, 20], 28], expected: [2, 3] },
-    ],
-  },
-  {
-    id: "valid-parentheses",
-    title: "Valid Parentheses",
-    difficulty: "Medium",
-    description: `The text \`s\` contains only the brackets \`( ) [ ] { }\`. Return \`True\` if the brackets are balanced:
+interface TestRow extends Omit<Test, "id" | "questions"> {
+  $id: string;
+}
 
-- every opening bracket is closed by the same type of bracket
-- brackets close in the right order`,
-    starter: `class Solution:
-    def is_valid(self, s: str) -> bool:
-        pass
-`,
-    method: "is_valid",
-    params: ["s"],
-    tests: [
-      { args: ["()[]{}"], expected: true },
-      { args: ["(]"], expected: false },
-    ],
-    hiddenTests: [
-      { args: [""], expected: true },
-      { args: ["("], expected: false },
-      { args: [")("], expected: false },
-      { args: ["([)]"], expected: false },
-      { args: ["{[()()]}"], expected: true },
-    ],
-  },
-  {
-    id: "merge-intervals",
-    title: "Merge Intervals",
-    difficulty: "Medium",
-    description: `Each item in \`intervals\` is a pair \`[start, end]\`. Merge all pairs that overlap, and return the result sorted by start.
+interface QuestionRow extends Omit<Question, "id" | "tests" | "hiddenTests"> {
+  $id: string;
+  /** JSON: a list of test cases. */
+  tests: string;
+  hiddenTests: string;
+}
 
-Pairs that only touch, such as \`[1, 4]\` and \`[4, 5]\`, also count as overlapping.`,
-    starter: `class Solution:
-    def merge(self, intervals: list[list[int]]) -> list[list[int]]:
-        pass
-`,
-    method: "merge",
-    params: ["intervals"],
-    tests: [
-      { args: [[[1, 3], [2, 6], [8, 10]]], expected: [[1, 6], [8, 10]] },
-      { args: [[[1, 4], [4, 5]]], expected: [[1, 5]] },
-    ],
-    hiddenTests: [
-      { args: [[[5, 6]]], expected: [[5, 6]] },
-      { args: [[[1, 10], [2, 3]]], expected: [[1, 10]] },
-      { args: [[[8, 9], [1, 2], [2, 4]]], expected: [[1, 4], [8, 9]] },
-      { args: [[[1, 4], [0, 0]]], expected: [[0, 0], [1, 4]] },
-    ],
-  },
-];
+function parseCases(json: string, params: string[]): TestCase[] {
+  const cases = JSON.parse(json) as TestCase[];
+  const right = (c: TestCase) => Array.isArray(c?.args) && c.args.length === params.length && c.expected !== undefined;
+  if (!Array.isArray(cases) || !cases.every(right)) throw new Error("a test needs one argument per parameter, and an answer");
+  return cases;
+}
+
+/** Throws on a mistake in the row: leaving the question out would quietly make the test shorter. */
+function toQuestion(row: QuestionRow): Question {
+  const { $id: id, title, difficulty, description, starter, method, params, anyOrder, printed } = row;
+  try {
+    const tests = parseCases(row.tests, params);
+    const hiddenTests = parseCases(row.hiddenTests, params);
+    if (tests.length === 0) throw new Error("it has no tests");
+    if (printed && [...tests, ...hiddenTests].some((c) => typeof c.expected !== "string")) {
+      throw new Error("the answer to a printing question must be text");
+    }
+    return { id, title, difficulty, description, starter, method, params, anyOrder, printed, tests, hiddenTests };
+  } catch (e) {
+    throw new Error(`Question "${id}" has a mistake: ${e instanceof Error ? e.message : e}`);
+  }
+}
+
+async function fetchTest(): Promise<Test> {
+  const [row] = await fetchRows<TestRow>("tests");
+  if (!row) throw new Error("There is no public test");
+  const { $id: id, title, minutes, idleAfterMinutes } = row;
+  if (!(minutes > 0 && idleAfterMinutes > 0)) throw new Error(`Test "${id}" needs a time limit and an idle limit`);
+  const questions = (await fetchRows<QuestionRow>("questions", { testId: id })).map(toQuestion);
+  if (questions.length === 0) throw new Error(`Test "${id}" has no public questions`);
+  return { id, title, minutes, idleAfterMinutes, questions };
+}
+
+function savedTest(): Test | null {
+  try {
+    const saved = JSON.parse(localStorage.getItem(KEY) ?? "null") as Partial<Test> | null;
+    const whole = saved?.title && saved.minutes && saved.idleAfterMinutes && Array.isArray(saved.questions) && saved.questions.length > 0;
+    return whole ? (saved as Test) : null;
+  } catch {
+    return null;
+  }
+}
+
+export const loadedTest = createStore<Loaded>({ test: savedTest(), loading: false, problem: null });
+export const useLoadedTest = () => useSelector(loadedTest, (state) => state);
+
+export async function loadTest() {
+  if (loadedTest.state.loading) return;
+  loadedTest.setState((s) => ({ ...s, loading: true, problem: null }));
+  try {
+    const test = await fetchTest();
+    localStorage.setItem(KEY, JSON.stringify(test));
+    loadedTest.setState(() => ({ test, loading: false, problem: null }));
+  } catch (e) {
+    console.warn("Couldn't load the test.", e);
+    loadedTest.setState((s) => ({ ...s, loading: false, problem: e instanceof Error ? e.message : String(e) }));
+  }
+}

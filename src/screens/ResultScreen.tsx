@@ -1,12 +1,11 @@
 import { CheckCircleIcon, CircleNotchIcon, XCircleIcon } from "@phosphor-icons/react";
 import { useEffect } from "react";
 import { Button } from "@/components/ui/button";
-import { QUESTIONS, TEST } from "@/content/test";
 import { WarningList } from "@/guard/WarningList";
 import { totalWarnings } from "@/guard/warningTypes";
 import { useRoll } from "@/student/student";
 import { TimeReport } from "./TimeReport";
-import { gradeTest, signOut, useTest } from "@/test/store";
+import { gradeTest, signOut, useQuestions, useTest } from "@/test/store";
 
 export function GradingScreen() {
   const problem = useTest((s) => s.problem);
@@ -32,13 +31,15 @@ export function ResultScreen() {
   const scores = useTest((s) => s.scores);
   const warnings = useTest((s) => s.warnings);
   const roll = useRoll();
-  const rows = QUESTIONS.map((q) => ({ q, passed: scores[q.id]?.passed ?? 0, total: q.tests.length + q.hiddenTests.length }));
+  const title = useTest((s) => s.title);
+  const questions = useQuestions();
+  const rows = questions.map((q) => ({ q, passed: scores[q.id]?.passed ?? 0, total: q.tests.length + q.hiddenTests.length }));
   const solved = rows.filter((r) => r.passed === r.total).length;
   return (
     <main className="flex h-screen justify-center overflow-y-auto p-6">
       <div className="my-auto w-full max-w-lg space-y-6">
         <div className="space-y-1">
-          <p className="text-sm text-muted-foreground">{TEST.title}, submitted by {roll}</p>
+          <p className="text-sm text-muted-foreground">{title}, submitted by {roll}</p>
           <h1 className="text-2xl font-semibold">
             {solved} of {rows.length} questions solved
           </h1>

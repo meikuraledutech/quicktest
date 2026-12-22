@@ -2,7 +2,7 @@
 
 A desktop app for running timed Python coding tests. Students solve problems in a built-in editor, their code runs on their own computer, and the screen stays locked until they submit or time runs out.
 
-Built with [Tauri](https://tauri.app/), React and TypeScript. Python runs inside the app through [Pyodide](https://pyodide.org/), so students need neither Python nor an internet connection.
+Built with [Tauri](https://tauri.app/), React and TypeScript. Python runs inside the app through [Pyodide](https://pyodide.org/), so students don't need Python. They need internet to get the test before it starts, but not during it.
 
 ## What it does
 
@@ -25,8 +25,8 @@ During a test, exam mode locks the screen, turns off copy and paste, and records
 ## Limits to know about
 
 - **Sign-in is a placeholder.** The password is the roll number, and it is checked only inside the app.
-- **Only the notes come from a server.** Attempts and results stay on the student's computer and aren't sent anywhere.
-- **Hidden tests ship with the app.** They are in this repository and in every build, so a determined student can find them.
+- **Only the tests, questions and notes come from a server.** Attempts and results stay on the student's computer and aren't sent anywhere.
+- **Hidden tests can be found.** The app marks tests on the student's computer, so it has to download the hidden tests and their answers. Anyone who knows the address can read them, before the test too.
 - **The lock is not absolute.** On Windows, for example, no app can block Ctrl+Alt+Del.
 
 Use supervision for any test that matters.
@@ -70,30 +70,51 @@ Use <kbd>⌘</kbd> on macOS and <kbd>Ctrl</kbd> on Windows.
 
 ## Making your own test
 
-Edit `src/content/test.ts`. `TEST` holds the title, the time limit and how long counts as idle. `QUESTIONS` holds the questions:
+Tests, questions and notes are in the `quicktest` database in Appwrite, so changing them needs no new build.
 
-```ts
-{
-  id: "add-two", // saved code is stored under this, so don't change it once in use
-  title: "Add Two Numbers",
-  difficulty: "Easy", // or "Medium", "Hard"
-  description: "Return the sum of `a` and `b`.", // Markdown
-  starter: `class Solution:
-    def add(self, a: int, b: int) -> int:
-        pass
-`,
-  method: "add",
-  params: ["a", "b"],
-  tests: [{ args: [1, 2], expected: 3 }],
-  hiddenTests: [{ args: [-1, 1], expected: 0 }],
-}
-```
+### Tests
 
-Arguments and answers must be JSON values. Add `anyOrder: true` to accept a returned list in any order. Each test case can run for up to 5 seconds.
+Each row of the `tests` table is one test. Its row ID is what questions use to say which test they belong to.
+
+| Column | Contents |
+| --- | --- |
+| `title` | The test's title |
+| `minutes` | The time limit, such as `180` for 3 hours |
+| `idleAfterMinutes` | How long without a key, click, scroll or mouse movement counts as idle |
+| `position` | Which test comes first, smallest first |
+
+The app gives the first test whose row has the **Read** permission for **Any**. Each student has one attempt on a computer, so someone who finished a test there can't start the next one under the same roll number.
+
+### Questions
+
+Each row of the `questions` table is one question. Its row ID is the question's id: saved code is stored under it, so don't change it once in use.
+
+| Column | Contents |
+| --- | --- |
+| `testId` | The row ID of its test, such as `python-test-1` |
+| `title` | The question's title |
+| `difficulty` | `Easy`, `Medium` or `Hard` |
+| `description` | Markdown |
+| `starter` | The code the student starts with. It must define `class Solution` with the method |
+| `method` | The method's name, such as `add` |
+| `params` | The method's parameters after `self`, such as `a` and `b` |
+| `tests` | The test cases students see, as JSON: `[{"args": [1, 2], "expected": 3}]` |
+| `hiddenTests` | The hidden ones, in the same form |
+| `printed` | Turn on to check what the method prints instead of what it returns. Each `expected` is then the printed text |
+| `anyOrder` | Turn on to accept a returned list in any order |
+| `position` | Its place in the table, smallest first. Each student gets the questions in a random order |
+
+Arguments and answers must be JSON values. Each test case can run for up to 5 seconds. A question is in its test only while its row has the **Read** permission for **Any**. If a public question has a mistake in its test cases, the app names it, and doesn't load the new questions.
+
+Model solutions are in the `solutions` table, under the same row IDs. The app doesn't use them. Never give that table any permissions, or students can read it.
+
+The app gets the latest test and its questions each time the start screen opens. Without internet it uses the last one it loaded, and a computer that never loaded one can't start. Once a student starts, the test keeps its own copy, so later changes don't affect it, including to the time limit.
+
+`src/content/sampleQuestions.ts` is only for the automated tests.
 
 ### Notes
 
-The app reads its notes from the `notes` table of the `quicktest` database in Appwrite, so changing them needs no new build. Each row is one note:
+Each row of the `notes` table is one note:
 
 | Column | Contents |
 | --- | --- |
@@ -105,13 +126,13 @@ A note is public only while its row has the **Read** permission for **Any**. Wit
 
 The app gets the latest notes when it opens, when a student signs in and after a test. They never change during a test. Without internet it uses the last notes it loaded, or the ones in `src/content/notes/` if it never loaded any. Those files start with a `# Title`, and a new build is needed to change them.
 
-To use your own Appwrite project, change the address and project ID in `src/content/notes.ts` and the address in `connect-src` in `src-tauri/tauri.conf.json`. Then add `tauri.localhost` as a Web platform in Appwrite, or the Windows app is refused.
+To use your own Appwrite project, change the address and project ID in `src/content/appwrite.ts` and the address in `connect-src` in `src-tauri/tauri.conf.json`. Then add `tauri.localhost` as a Web platform in Appwrite, or the Windows app is refused.
 
 ## Where things are
 
 | Path | Contents |
 | --- | --- |
-| `src/content` | Questions, and loading the notes |
+| `src/content` | Loading the test, its questions and the notes |
 | `src/test` | Test state, marking and history |
 | `src/python` | The Python worker and the script that runs student code |
 | `src/guard` | Exam mode, warnings and activity tracking |

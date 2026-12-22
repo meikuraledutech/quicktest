@@ -3,7 +3,7 @@ import type { Json, Question, TestCase } from "@/content/types";
 import type { CaseOutcome } from "@/test/judge";
 import { countPassed } from "@/test/judge";
 import { useTest } from "@/test/store";
-import { showArgs, showValue } from "./show";
+import { showAnswer, showArgs } from "./show";
 
 function Mark({ ok }: { ok: boolean }) {
   return ok ? (
@@ -17,7 +17,7 @@ function Row({ label, children, bad }: { label: string; children: string; bad?: 
   return (
     <>
       <dt className="text-muted-foreground">{label}</dt>
-      <dd className={`font-mono break-words whitespace-pre-wrap ${bad ? "text-destructive" : ""}`}>{children}</dd>
+      <dd className={`code-scroll min-w-0 overflow-x-auto font-mono whitespace-pre ${bad ? "text-destructive" : ""}`}>{children}</dd>
     </>
   );
 }
@@ -31,13 +31,13 @@ function Case({ question, test, outcome, number }: { question: Question; test: T
       </p>
       <dl className="grid grid-cols-[5.5rem_1fr] gap-x-3 gap-y-1 pl-6 text-xs">
         <Row label="Input">{showArgs(question, test)}</Row>
-        <Row label="Expected">{showValue(test.expected)}</Row>
+        <Row label="Expected">{showAnswer(question, test.expected)}</Row>
         {outcome.got !== undefined && (
-          <Row label="Your answer" bad={outcome.status === "wrong"}>
-            {showValue(JSON.parse(outcome.got) as Json)}
+          <Row label={question.printed ? "You printed" : "Your answer"} bad={outcome.status === "wrong"}>
+            {showAnswer(question, JSON.parse(outcome.got) as Json)}
           </Row>
         )}
-        {outcome.stdout && <Row label="Printed">{outcome.stdout.trimEnd()}</Row>}
+        {outcome.stdout && !question.printed && <Row label="Printed">{outcome.stdout.trimEnd()}</Row>}
       </dl>
     </li>
   );
