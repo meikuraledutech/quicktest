@@ -14,6 +14,12 @@ importers:
       '@fontsource/fira-sans':
         specifier: ^5.3.1
         version: 5.3.1
+      '@hugeicons/core-free-icons':
+        specifier: ^4.5.0
+        version: 4.5.0
+      '@hugeicons/react':
+        specifier: ^1.1.11
+        version: 1.1.11(react@19.3.1)
       '@monaco-editor/react':
         specifier: ^4.7.0
         version: 4.7.0(monaco-editor@0.58.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -275,6 +281,14 @@ packages:
 
   '@fontsource/fira-sans@5.3.1':
     resolution: {integrity: sha512-sBUso9lfQLENKKZXRPOesCtp7t/JmiivYGGI0lmK2s4eVneQxD1gkDcu8MoU39ovpJilcfU0VYraKLBMa2MHZA==}
+
+  '@hugeicons/core-free-icons@4.5.0':
+    resolution: {integrity: sha512-rtYzoqplxsB+pY9FRMkSb3CC8wCQkI8yNcBv4b1323SyYbQHpghK4hn4Mg7RxvA8hPtDka0aPXnyz/iZRzCn9w==}
+
+  '@hugeicons/react@1.1.11':
+    resolution: {integrity: sha512-Y5Ric97LUUqLG90nGruzqRtmZqid1V2QvvCaTZ7bHRs8ahmHLBCVBPc01mhwNaGSiyuAwv33DMd9kkuKmHut3Q==}
+    peerDependencies:
+      react: '>=16.0.0'
 
   '@isaacs/nonrecursive-glob-match@1.1.9':
     resolution: {integrity: sha512-uXuV6TxU6czn7KUFnzIMwFCv4WJjOQWFViuBHIagewb5IVG4wvziEE6PIecZ68onEFrvfIRFoI1CqsQrKnC3tA==}
@@ -2238,6 +2252,12 @@ snapshots:
   '@floating-ui/utils@0.2.13': {}
 
   '@fontsource/fira-sans@5.3.1': {}
+
+  '@hugeicons/core-free-icons@4.5.0': {}
+
+  '@hugeicons/react@1.1.11(react@19.3.1)':
+    dependencies:
+      react: 19.3.1
 
   '@isaacs/nonrecursive-glob-match@1.1.9': {}
 

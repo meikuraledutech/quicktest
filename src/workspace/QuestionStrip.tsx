@@ -1,4 +1,5 @@
-import { CheckIcon } from "@phosphor-icons/react";
+import { Tick02Icon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 import { openQuestion, useQuestions, useTest } from "@/test/store";
 import { cn } from "@/lib/utils";
 
@@ -33,8 +34,7 @@ export function QuestionStrip() {
               current && "bg-primary text-primary-foreground hover:bg-primary dark:text-primary-foreground",
             )}
           >
-            {i + 1}
-            {state === "solved" && <CheckIcon weight="bold" className="absolute top-1 right-1 size-2.5" />}
+            {state === "solved" ? <HugeiconsIcon icon={Tick02Icon} strokeWidth={2.5} className="solved-tick size-6" /> : i + 1}
             {state === "tried" && <span className="absolute top-1.5 right-1.5 size-1.5 rounded-full bg-current" />}
           </button>
         );

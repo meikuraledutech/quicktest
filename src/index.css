@@ -142,3 +142,44 @@
   border: 2px solid var(--muted);
   border-radius: 4px;
 }
+
+/* Shown when a question is solved. See Celebration.tsx, which sets the variables of each piece. */
+.confetti {
+  position: absolute;
+  opacity: 0;
+  animation-name: confetti-out, confetti-fall, confetti-fade;
+  animation-timing-function: ease-out, linear, linear;
+}
+.solved-card {
+  animation: solved-card 2400ms both;
+}
+.solved-tick {
+  animation: solved-tick 450ms ease-out;
+}
+@keyframes confetti-out {
+  to { translate: var(--x) 0; }
+}
+@keyframes confetti-fall {
+  0% { transform: none; animation-timing-function: ease-out; }
+  35% { transform: translateY(var(--up)) rotate(calc(var(--turn) * 0.35)); animation-timing-function: ease-in; }
+  100% { transform: translateY(var(--down)) rotate(var(--turn)); }
+}
+@keyframes confetti-fade {
+  0%, 70% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@keyframes solved-card {
+  0% { opacity: 0; scale: 0.7; }
+  10% { opacity: 1; scale: 1.06; }
+  16%, 85% { opacity: 1; scale: 1; }
+  100% { opacity: 0; scale: 1; }
+}
+@keyframes solved-tick {
+  0% { scale: 0; }
+  60% { scale: 1.35; }
+  100% { scale: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .confetti { display: none; }
+  .solved-card, .solved-tick { animation: none; }
+}

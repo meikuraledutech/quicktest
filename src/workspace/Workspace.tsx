@@ -1,5 +1,5 @@
 import { NotebookIcon, PlayIcon } from "@phosphor-icons/react";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { usePanelRef, type Layout } from "react-resizable-panels";
 import { Button } from "@/components/ui/button";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
@@ -10,6 +10,7 @@ import { useGuard } from "@/guard/useGuard";
 import { Warnings } from "@/guard/Warnings";
 import { startPython } from "@/python/runner";
 import { codeFor, findQuestion, runCurrent, setCode, useTest } from "@/test/store";
+import { Celebration } from "./Celebration";
 import { NotesPanel } from "./NotesPanel";
 import { OutputPanel } from "./OutputPanel";
 import { QuestionPanel } from "./QuestionPanel";
@@ -29,6 +30,23 @@ function savedLayout(name: string): Layout | undefined {
 const saveLayout = (name: string) => (layout: Layout) =>
   localStorage.setItem(`quicktest.layout.${name}`, JSON.stringify(layout));
 
+const NOTES_PERCENT = 25;
+/** Closed notes are narrower than this on any screen, and open ones are wider. */
+const CLOSED_NOTES_PERCENT = 6;
+
+/** The columns as they are with the notes open, so that opening them again gives them their old width. */
+function withNotesOpen(layout: Layout): Layout {
+  if (layout.notes > CLOSED_NOTES_PERCENT) return layout;
+  const before = savedLayout("columns")?.notes ?? 0;
+  const notes = before > CLOSED_NOTES_PERCENT ? before : NOTES_PERCENT;
+  return { ...layout, notes, work: layout.work - (notes - layout.notes) };
+}
+function savedColumns() {
+  const layout = savedLayout("columns");
+  return layout && withNotesOpen(layout);
+}
+const saveColumns = (layout: Layout) => saveLayout("columns")(withNotesOpen(layout));
+
 export function Workspace() {
   const question = findQuestion(useTest((s) => s.currentId));
   const code = useTest((s) => codeFor(s, question));
@@ -36,13 +54,16 @@ export function Workspace() {
   const notes = usePanelRef();
   useGuard(useExamMode());
   useActivity();
-  const [notesOpen, setNotesOpen] = useState(true);
-  const [columns] = useState(() => savedLayout("columns"));
+  const [notesOpen, setNotesOpen] = useState(false);
+  const [columns] = useState(savedColumns);
   const [rows] = useState(() => savedLayout("rows"));
 
   useEffect(() => {
     startPython().catch(() => {}); // Run reports it, and tries again
   }, []);
+
+  // Closed each time the test opens. Not a size of its own, so the panel knows how wide to open.
+  useLayoutEffect(() => notes.current?.collapse(), [notes]);
 
   const toggleNotes = () => (notes.current?.isCollapsed() ? notes.current.expand() : notes.current?.collapse());
 
@@ -64,9 +85,10 @@ export function Workspace() {
     <div className="flex h-screen flex-col">
       <TopBar />
       <Warnings />
+      <Celebration />
       <div className="flex min-h-0 flex-1">
         <QuestionStrip />
-        <ResizablePanelGroup className="min-w-0 flex-1" defaultLayout={columns} onLayoutChanged={saveLayout("columns")}>
+        <ResizablePanelGroup className="min-w-0 flex-1" defaultLayout={columns} onLayoutChanged={saveColumns}>
           <ResizablePanel id="question" defaultSize="27%" minSize={220}>
             <QuestionPanel question={question} />
           </ResizablePanel>
@@ -100,7 +122,7 @@ export function Workspace() {
           <ResizablePanel
             id="notes"
             panelRef={notes}
-            defaultSize="25%"
+            defaultSize={`${NOTES_PERCENT}%`}
             minSize={220}
             collapsible
             collapsedSize={CLOSED_NOTES_PX}
