@@ -1,24 +1,32 @@
-// The test students take: its title, its times and its questions. It comes from Appwrite, and the last
-// one loaded is kept on this computer for when there is no internet. A test that has started has its own
-// copy: see startTest.
+// The test students take: its title, its times and its questions. It comes from Appwrite each time,
+// so an old app can't start one, not even without internet. A test that has started has its own copy: see
+// startTest.
 
 import { createStore, useSelector } from "@tanstack/react-store";
 import { fetchRows } from "./appwrite";
+import { isOlder, VERSION } from "@/version";
 import type { Question, Test, TestCase } from "./types";
 
-/** Not "quicktest.test": an early version kept a student's attempt there, and some computers still have it. */
-const KEY = "quicktest.loadedTest";
-
 interface Loaded {
-  /** null: none on this computer yet. */
+  /** null: not loaded, or this app is too old for it. */
   test: Test | null;
   loading: boolean;
   /** Why the latest one couldn't be loaded. */
   problem: string | null;
+  /** The version this app must be updated to first. */
+  needs: string | null;
+}
+
+class TooOld extends Error {
+  constructor(readonly needs: string) {
+    super(`This is version ${VERSION}, and the test needs ${needs}`);
+  }
 }
 
 interface TestRow extends Omit<Test, "id" | "questions"> {
   $id: string;
+  /** The oldest app that may take it. Tests without one are for older apps: see UPDATE_NOTICE. */
+  minVersion: string | null;
 }
 
 interface QuestionRow extends Omit<Question, "id" | "tests" | "hiddenTests"> {
@@ -52,8 +60,9 @@ function toQuestion(row: QuestionRow): Question {
 }
 
 async function fetchTest(): Promise<Test> {
-  const [row] = await fetchRows<TestRow>("tests");
-  if (!row) throw new Error("There is no public test");
+  const row = (await fetchRows<TestRow>("tests")).find((r) => r.minVersion);
+  if (!row?.minVersion) throw new Error("There is no public test with a minVersion");
+  if (isOlder(VERSION, row.minVersion)) throw new TooOld(row.minVersion);
   const { $id: id, title, minutes, idleAfterMinutes } = row;
   if (!(minutes > 0 && idleAfterMinutes > 0)) throw new Error(`Test "${id}" needs a time limit and an idle limit`);
   const questions = (await fetchRows<QuestionRow>("questions", { testId: id })).map(toQuestion);
@@ -61,28 +70,22 @@ async function fetchTest(): Promise<Test> {
   return { id, title, minutes, idleAfterMinutes, questions };
 }
 
-function savedTest(): Test | null {
-  try {
-    const saved = JSON.parse(localStorage.getItem(KEY) ?? "null") as Partial<Test> | null;
-    const whole = saved?.title && saved.minutes && saved.idleAfterMinutes && Array.isArray(saved.questions) && saved.questions.length > 0;
-    return whole ? (saved as Test) : null;
-  } catch {
-    return null;
-  }
-}
-
-export const loadedTest = createStore<Loaded>({ test: savedTest(), loading: false, problem: null });
+export const loadedTest = createStore<Loaded>({ test: null, loading: false, problem: null, needs: null });
 export const useLoadedTest = () => useSelector(loadedTest, (state) => state);
 
 export async function loadTest() {
   if (loadedTest.state.loading) return;
-  loadedTest.setState((s) => ({ ...s, loading: true, problem: null }));
+  loadedTest.setState(() => ({ test: null, loading: true, problem: null, needs: null }));
   try {
     const test = await fetchTest();
-    localStorage.setItem(KEY, JSON.stringify(test));
-    loadedTest.setState(() => ({ test, loading: false, problem: null }));
+    loadedTest.setState(() => ({ test, loading: false, problem: null, needs: null }));
   } catch (e) {
     console.warn("Couldn't load the test.", e);
-    loadedTest.setState((s) => ({ ...s, loading: false, problem: e instanceof Error ? e.message : String(e) }));
+    loadedTest.setState(() => ({
+      test: null,
+      loading: false,
+      problem: e instanceof Error ? e.message : String(e),
+      needs: e instanceof TooOld ? e.needs : null,
+    }));
   }
 }

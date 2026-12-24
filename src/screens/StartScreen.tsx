@@ -33,7 +33,8 @@ export function StartScreen() {
         </div>
         <ul className="list-disc space-y-1.5 pl-5 text-sm">
           <li>This is an open-book test. You can search the notes beside your code.</li>
-          <li>Run tries the test cases you can see. Check also tries the hidden ones.</li>
+          <li>Run tries the test cases you can see. Check also tries the hidden ones, and shows them to you.</li>
+          <li>Once a question passes every test in Check, it is locked. You can't open it or change its code again.</li>
           <li>Stay in this window. Switching tabs, windows or apps is recorded.</li>
           {examMode && <li>The screen locks when you start, until you submit or time runs out.</li>}
           <li>Copy and paste are off.</li>

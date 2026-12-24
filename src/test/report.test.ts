@@ -201,3 +201,13 @@ it("refuses wrong reports", async () => {
     expect(check({ ...good, [name as string]: value }).problem).toBe(name);
   }
 });
+
+it("sends its version, and the function refuses older apps", async () => {
+  store.startTest(TEST);
+  await wait(2 * SEC);
+  const { version, ...older } = last();
+  expect(check(older).problem).toBe("version");
+  expect(check({ ...older, version: "0.1.9" }).problem).toBe("version");
+  expect(check({ ...older, version: "0.10.0" }).problem).toBeUndefined();
+  expect(check({ ...older, version }).row.version).toBeUndefined(); // the table has no column for it
+});

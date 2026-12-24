@@ -204,3 +204,9 @@ it("uses the test's own title, time limit and idle limit, and keeps them", () =>
   store.submitTest("timeUp");
   expect(summarize(store.test.state.history)).toMatchObject({ totalMs: 180 * MIN, idleMs: 171 * MIN, activeMs: 9 * MIN });
 });
+
+it("gives a fresh attempt after an update to someone who started the update notice", () => {
+  saved.set("quicktest.attempt.Q14", JSON.stringify({ testId: "old-version", phase: "done" }));
+  store.signIn("q14");
+  expect(store.test.state).toMatchObject({ testId: "", phase: "start" });
+});

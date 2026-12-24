@@ -20,27 +20,39 @@ beforeAll(async () => {
   store = await import("./store");
 });
 
-it("notes when a check first passes, and again only after an edit", async () => {
+it("locks a question once a check passes every test, and moves to the next open one", async () => {
   store.signIn("s01");
   store.startTest({ id: "t1", title: "My test", minutes: 45, idleAfterMinutes: 2, questions: SAMPLE_QUESTIONS });
-  const { currentId: id } = store.test.state;
-  const solvedAt = () => store.test.state.solvedAt[id];
+  const get = () => store.test.state;
+  const ids = get().questions.map((q) => q.id);
+  const [id, second] = ids;
   store.setCode(id, "first");
   await store.runCurrent("run"); // only the visible tests
-  expect(solvedAt()).toBeUndefined();
   right = false;
   await store.runCurrent("check");
-  expect(solvedAt()).toBeUndefined();
+  expect(get()).toMatchObject({ currentId: id, solvedAt: {} });
   right = true;
-  const first = Date.now();
+  const now = Date.now();
   await store.runCurrent("check");
-  expect(solvedAt()).toBe(first);
-  vi.advanceTimersByTime(60_000);
-  await store.runCurrent("check"); // still solved
-  expect(solvedAt()).toBe(first);
-  store.setCode(id, "second");
-  await store.runCurrent("check");
-  expect(solvedAt()).toBe(first + 60_000);
+  expect(get()).toMatchObject({ currentId: second, status: { [id]: "solved" }, solvedAt: { [id]: now } });
+
+  store.openQuestion(id);
+  store.setCode(id, "changed");
   store.resetCode(id);
-  expect(solvedAt()).toBeUndefined();
+  expect(get()).toMatchObject({ currentId: second, status: { [id]: "solved" }, code: { [id]: "first" } });
+  store.signOut();
+  store.signIn("s01"); // still locked
+  store.openQuestion(id);
+  expect(get().currentId).toBe(second);
+
+  const last = ids[ids.length - 1];
+  store.openQuestion(last);
+  await store.runCurrent("check"); // none after it: back to the first open one
+  expect(get().currentId).toBe(second);
+  expect(store.nextOpen(get(), second, -1)).toBeUndefined();
+  for (let i = 2; i < ids.length; i++) await store.runCurrent("check");
+  expect(Object.values(get().status)).toEqual(ids.map(() => "solved"));
+  const events = get().history.length;
+  await store.runCurrent("check"); // nothing left to check
+  expect(get().history).toHaveLength(events);
 });

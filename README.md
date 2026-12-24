@@ -6,7 +6,8 @@ Built with [Tauri](https://tauri.app/), React and TypeScript. Python runs inside
 
 ## What it does
 
-- **Write and test code.** Run tries the visible test cases. Check also tries the hidden ones, and shows only how many passed.
+- **Write and test code.** Run tries the visible test cases. Check also tries the hidden ones, and shows each one with its input, expected answer and result.
+- **Solved questions lock.** Once Check passes every test, the app moves to the next unsolved question, and the solved one can't be opened again. This makes it harder to show others the answer.
 - **Open book.** Searchable Python notes sit beside the editor. They load from [Appwrite](https://appwrite.io/), with a copy on the computer for when there is no internet.
 - **Timed.** The timer keeps going if the app is closed, and the test is submitted at zero.
 - **Saves as you type.** Reopening the app on the same computer brings the attempt back.
@@ -28,7 +29,7 @@ During a test, exam mode locks the screen, turns off copy and paste, and records
 - **Sign-in is a placeholder.** The password is the roll number, and it is checked only inside the app.
 - **Live progress is not proof.** Each student's computer reports its own numbers, and because sign-in is a placeholder, someone could report under another roll number.
 - **A result needs internet to reach staff.** If the student is offline at the end, it is sent once the app is open and online again, as long as nobody else has signed in on that computer.
-- **Hidden tests can be found.** The app marks tests on the student's computer, so it has to download the hidden tests and their answers. Anyone who knows the address can read them, before the test too.
+- **Test cases are not secret.** Check shows students the hidden ones, with their answers, so code can be written to fit just those cases. Anyone who knows the address can also read them before the test.
 - **The lock is not absolute.** On Windows, for example, no app can block Ctrl+Alt+Del.
 
 Use supervision for any test that matters.
@@ -55,7 +56,7 @@ In development, exam mode is off at first, with a switch at the top right. If yo
 | Command | What it does |
 | --- | --- |
 | `pnpm tauri dev` | Runs the desktop app in development |
-| `pnpm dev` | Runs only the page, in a browser at `localhost:1420`, with no screen lock |
+| `pnpm dev` | Runs only the page, in a browser at `localhost:1440`, with no screen lock |
 | `pnpm staff` | Runs the staff page, in a browser at `localhost:1430` |
 | `pnpm staff:build` | Builds the staff page into `dist-staff` |
 | `pnpm tauri build` | Builds the installers |
@@ -90,8 +91,17 @@ Each row of the `tests` table is one test. Its row ID is what questions use to s
 | `minutes` | The time limit, such as `180` for 3 hours |
 | `idleAfterMinutes` | How long without a key, click, scroll or mouse movement counts as idle |
 | `position` | Which test comes first, smallest first |
+| `minVersion` | The oldest app that may take it, such as `0.2.0`. The app skips tests without one |
 
 The app gives the first test whose row has the **Read** permission for **Any**. Each student has one attempt on a computer, so someone who finished a test there can't start the next one under the same roll number.
+
+### Blocking old versions
+
+Change `version` in `package.json` for each new build. To block older apps, install the new build everywhere, then set the test's `minVersion`. An older app then says that it must be updated, and can't start the test. Someone who has already started can finish.
+
+`MIN_VERSION` in `appwrite/track/main.js` makes the function refuse reports from older apps, so staff don't see them. Change it only when nobody is taking a test on an older app, then deploy the function.
+
+Apps before 0.2.0 don't check their version and take the first public test. The `old-version` test is for them: it comes first and only says to update. Without internet they can still start a test they loaded before, but the function refuses their reports.
 
 ### Questions
 
@@ -106,8 +116,8 @@ Each row of the `questions` table is one question. Its row ID is the question's 
 | `starter` | The code the student starts with. It must define `class Solution` with the method |
 | `method` | The method's name, such as `add` |
 | `params` | The method's parameters after `self`, such as `a` and `b` |
-| `tests` | The test cases students see, as JSON: `[{"args": [1, 2], "expected": 3}]` |
-| `hiddenTests` | The hidden ones, in the same form |
+| `tests` | The test cases students see from the start, as JSON: `[{"args": [1, 2], "expected": 3}]` |
+| `hiddenTests` | The hidden ones, in the same form. Students see them after pressing Check |
 | `printed` | Turn on to check what the method prints instead of what it returns. Each `expected` is then the printed text |
 | `anyOrder` | Turn on to accept a returned list in any order |
 | `position` | Its place in the table, smallest first. Each student gets the questions in a random order |
@@ -116,7 +126,7 @@ Arguments and answers must be JSON values. Each test case can run for up to 5 se
 
 Model solutions are in the `solutions` table, under the same row IDs. The app doesn't use them. Never give that table any permissions, or students can read it.
 
-The app gets the latest test and its questions each time the start screen opens. Without internet it uses the last one it loaded, and a computer that never loaded one can't start. Once a student starts, the test keeps its own copy, so later changes don't affect it, including to the time limit.
+The app gets the latest test and its questions each time the start screen opens. It needs internet for this, and can't start a test without it. Once a student starts, the test keeps its own copy, so later changes don't affect it, including to the time limit.
 
 `src/content/sampleQuestions.ts` is only for the automated tests.
 

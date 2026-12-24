@@ -30,7 +30,7 @@ export interface Question {
   params: string[];
   /** Shown to the student in full. */
   tests: TestCase[];
-  /** The student only sees how many passed. */
+  /** Shown to the student in the output, once they press Check. */
   hiddenTests: TestCase[];
   /** Checked by what the method prints, not what it returns. Each `expected` is then the printed text. */
   printed?: boolean;

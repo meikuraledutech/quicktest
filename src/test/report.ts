@@ -3,6 +3,7 @@
 
 import { totalWarnings, type WarningCounts } from "@/guard/warningTypes";
 import { student } from "@/student/student";
+import { VERSION } from "@/version";
 import { summarize } from "./history";
 import { logPages } from "./log";
 import { network, setOnline } from "./network";
@@ -158,6 +159,7 @@ export function startReporting(): () => void {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           ...report,
+          version: VERSION,
           log: log.map(({ page, entries }) => ({ page, entries })),
           ...(codeDue && { code: JSON.stringify(state.code) }),
         }),

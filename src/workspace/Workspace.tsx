@@ -47,10 +47,21 @@ function savedColumns() {
 }
 const saveColumns = (layout: Layout) => saveLayout("columns")(withNotesOpen(layout));
 
+/** Instead of a solved question: usually only once they are all solved. */
+function Locked() {
+  const allSolved = useTest((s) => s.questions.every((q) => s.status[q.id] === "solved"));
+  return (
+    <main className="flex flex-1 items-center justify-center p-6 text-center text-sm">
+      {allSolved ? "You solved every question. Press Submit test to finish." : "This question is solved and locked. Choose another one on the left."}
+    </main>
+  );
+}
+
 export function Workspace() {
   const question = findQuestion(useTest((s) => s.currentId));
   const code = useTest((s) => codeFor(s, question));
   const busy = useTest((s) => s.busy);
+  const locked = useTest((s) => s.status[question.id] === "solved");
   const notes = usePanelRef();
   useGuard(useExamMode());
   useActivity();
@@ -88,63 +99,67 @@ export function Workspace() {
       <Celebration />
       <div className="flex min-h-0 flex-1">
         <QuestionStrip />
-        <ResizablePanelGroup className="min-w-0 flex-1" defaultLayout={columns} onLayoutChanged={saveColumns}>
-          <ResizablePanel id="question" defaultSize="27%" minSize={220}>
-            <QuestionPanel question={question} />
-          </ResizablePanel>
-          <ResizableHandle />
-          <ResizablePanel id="work" defaultSize="48%" minSize={320}>
-            <ResizablePanelGroup orientation="vertical" defaultLayout={rows} onLayoutChanged={saveLayout("rows")}>
-              <ResizablePanel id="code" defaultSize="60%" minSize={140}>
-                <section aria-label="Code" className="flex h-full flex-col">
-                  <div className="flex h-10 shrink-0 items-center gap-2 border-b pr-2 pl-4 text-sm">
-                    <h2 className="mr-auto font-medium">main.py</h2>
-                    <ResetCode question={question} />
-                    <Button variant="outline" size="sm" disabled={busy !== null} onClick={() => void runCurrent("run")} title="⌘Enter or Ctrl+Enter">
-                      <PlayIcon /> Run
-                    </Button>
-                    <Button size="sm" disabled={busy !== null} onClick={() => void runCurrent("check")} title="⌘⇧Enter or Ctrl+Shift+Enter">
-                      Check
-                    </Button>
-                  </div>
-                  <div className="min-h-0 flex-1">
-                    <CodeEditor id={question.id} code={code} onChange={(value) => setCode(question.id, value)} />
-                  </div>
-                </section>
-              </ResizablePanel>
-              <ResizableHandle />
-              <ResizablePanel id="output" defaultSize="40%" minSize={100}>
-                <OutputPanel question={question} />
-              </ResizablePanel>
-            </ResizablePanelGroup>
-          </ResizablePanel>
-          <ResizableHandle />
-          <ResizablePanel
-            id="notes"
-            panelRef={notes}
-            defaultSize={`${NOTES_PERCENT}%`}
-            minSize={220}
-            collapsible
-            collapsedSize={CLOSED_NOTES_PX}
-            onResize={(size) => setNotesOpen(size.inPixels > CLOSED_NOTES_PX + 1)}
-          >
-            {/* Hidden, not removed, so a search survives closing the panel. */}
-            <div hidden={!notesOpen} className="h-full">
-              <NotesPanel onClose={toggleNotes} />
-            </div>
-            {!notesOpen && (
-              <button
-                type="button"
-                onClick={toggleNotes}
-                title="Open notes (⌘J or Ctrl+J)"
-                className="flex h-full w-full cursor-pointer flex-col items-center gap-2 pt-3 text-sm outline-none hover:bg-muted focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset"
-              >
-                <NotebookIcon className="size-4" />
-                <span className="[writing-mode:vertical-rl]">Notes</span>
-              </button>
-            )}
-          </ResizablePanel>
-        </ResizablePanelGroup>
+        {locked ? (
+          <Locked />
+        ) : (
+          <ResizablePanelGroup className="min-w-0 flex-1" defaultLayout={columns} onLayoutChanged={saveColumns}>
+            <ResizablePanel id="question" defaultSize="27%" minSize={220}>
+              <QuestionPanel question={question} />
+            </ResizablePanel>
+            <ResizableHandle />
+            <ResizablePanel id="work" defaultSize="48%" minSize={320}>
+              <ResizablePanelGroup orientation="vertical" defaultLayout={rows} onLayoutChanged={saveLayout("rows")}>
+                <ResizablePanel id="code" defaultSize="60%" minSize={140}>
+                  <section aria-label="Code" className="flex h-full flex-col">
+                    <div className="flex h-10 shrink-0 items-center gap-2 border-b pr-2 pl-4 text-sm">
+                      <h2 className="mr-auto font-medium">main.py</h2>
+                      <ResetCode question={question} />
+                      <Button variant="outline" size="sm" disabled={busy !== null} onClick={() => void runCurrent("run")} title="⌘Enter or Ctrl+Enter">
+                        <PlayIcon /> Run
+                      </Button>
+                      <Button size="sm" disabled={busy !== null} onClick={() => void runCurrent("check")} title="⌘⇧Enter or Ctrl+Shift+Enter">
+                        Check
+                      </Button>
+                    </div>
+                    <div className="min-h-0 flex-1">
+                      <CodeEditor id={question.id} code={code} onChange={(value) => setCode(question.id, value)} />
+                    </div>
+                  </section>
+                </ResizablePanel>
+                <ResizableHandle />
+                <ResizablePanel id="output" defaultSize="40%" minSize={100}>
+                  <OutputPanel question={question} />
+                </ResizablePanel>
+              </ResizablePanelGroup>
+            </ResizablePanel>
+            <ResizableHandle />
+            <ResizablePanel
+              id="notes"
+              panelRef={notes}
+              defaultSize={`${NOTES_PERCENT}%`}
+              minSize={220}
+              collapsible
+              collapsedSize={CLOSED_NOTES_PX}
+              onResize={(size) => setNotesOpen(size.inPixels > CLOSED_NOTES_PX + 1)}
+            >
+              {/* Hidden, not removed, so a search survives closing the panel. */}
+              <div hidden={!notesOpen} className="h-full">
+                <NotesPanel onClose={toggleNotes} />
+              </div>
+              {!notesOpen && (
+                <button
+                  type="button"
+                  onClick={toggleNotes}
+                  title="Open notes (⌘J or Ctrl+J)"
+                  className="flex h-full w-full cursor-pointer flex-col items-center gap-2 pt-3 text-sm outline-none hover:bg-muted focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset"
+                >
+                  <NotebookIcon className="size-4" />
+                  <span className="[writing-mode:vertical-rl]">Notes</span>
+                </button>
+              )}
+            </ResizablePanel>
+          </ResizablePanelGroup>
+        )}
       </div>
     </div>
   );

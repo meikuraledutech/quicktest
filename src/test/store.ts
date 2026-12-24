@@ -5,15 +5,15 @@ import { examMode } from "@/guard/examMode";
 import { movedHere } from "@/lib/savedState";
 import { NO_WARNINGS, type LeaveType, type WarningCounts, type WarningType } from "@/guard/warningTypes";
 import { cleanName, cleanRoll, setStudent, student } from "@/student/student";
+import { UPDATE_NOTICE } from "@/version";
 import { noteWriting, retypeLeave, type HistoryEvent } from "./history";
 import { countPassed, firstError, judge, type CaseOutcome } from "./judge";
 
 export interface Output {
   /** The code crashed or got stuck: shown alone, with no tests. */
   error?: string;
+  /** The visible tests, then after Check the hidden ones too. */
   tests: CaseOutcome[];
-  /** Only after Check, and only the count: hidden tests stay hidden. */
-  hidden?: { passed: number; total: number };
 }
 
 export interface Score {
@@ -34,9 +34,9 @@ export interface TestState {
   endsAt: number;
   currentId: string;
   code: Record<string, string>;
-  /** "solved": the code as it is now passed every test. */
+  /** "solved": the code passed every test. The question is then locked, so nobody can show others the answer. */
   status: Partial<Record<string, "tried" | "solved">>;
-  /** When each question last became solved. Also kept after an edit, which may only tidy the code. */
+  /** When each question became solved. */
   solvedAt: Record<string, number>;
   scores: Record<string, Score>;
   warnings: WarningCounts;
@@ -87,6 +87,7 @@ const questionsName = (roll: string) => `quicktest.attemptQuestions.${roll}`;
 function load(roll: string | null): TestState {
   try {
     const saved = JSON.parse((roll && localStorage.getItem(saveName(roll))) || "{}") as Partial<TestState>;
+    if (saved.testId === UPDATE_NOTICE) return fresh; // started in an old app, which has been updated since
     return { ...fresh, ...saved, questions: loadOwnQuestions(roll) };
   } catch {
     return fresh;
@@ -254,8 +255,17 @@ export function startTest({ id, title, minutes, idleAfterMinutes, questions }: T
   record({ type: "opened", questionId: get().currentId }, now);
 }
 
+const isLocked = (id: string) => get().status[id] === "solved";
+
+/** The nearest question that isn't locked, after this one (step 1) or before it (step -1). */
+export function nextOpen({ questions, status }: Pick<TestState, "questions" | "status">, id: string, step: 1 | -1): Question | undefined {
+  for (let i = questions.findIndex((q) => q.id === id) + step; i >= 0 && i < questions.length; i += step) {
+    if (status[questions[i].id] !== "solved") return questions[i];
+  }
+}
+
 export function openQuestion(id: string) {
-  if (id === get().currentId) return;
+  if (id === get().currentId || isLocked(id)) return;
   set({ currentId: id, problem: null });
   record({ type: "opened", questionId: id });
 }
@@ -263,6 +273,7 @@ export function openQuestion(id: string) {
 const countLines = (code: string) => code.trimEnd().split("\n").length;
 
 export function setCode(id: string, code: string) {
+  if (isLocked(id)) return;
   const before = codeFor(get(), findQuestion(id));
   if (code === before) return;
   set((s) => ({
@@ -275,7 +286,7 @@ export function setCode(id: string, code: string) {
 /** Back to the question's template, as if it was never tried. */
 export function resetCode(id: string) {
   const { phase, busy, code, status, solvedAt, outputs } = get();
-  if (phase !== "running" || busy) return;
+  if (phase !== "running" || busy || isLocked(id)) return;
   const without = <T>(entries: Record<string, T>) => Object.fromEntries(Object.entries(entries).filter(([key]) => key !== id));
   set({ code: without(code), status: without(status), solvedAt: without(solvedAt), outputs: without(outputs), problem: null });
   record({ type: "reset", questionId: id });
@@ -292,7 +303,7 @@ const inSession = (session: string) => (request: Omit<Parameters<typeof runCase>
 /** Run: the visible tests. Check: those, then the hidden ones. */
 export async function runCurrent(kind: "run" | "check") {
   const state = get();
-  if (state.busy || state.phase !== "running") return;
+  if (state.busy || state.phase !== "running" || isLocked(state.currentId)) return;
   const question = findQuestion(state.currentId);
   const code = codeFor(state, question);
   set({ busy: kind, problem: null });
@@ -304,22 +315,24 @@ export async function runCurrent(kind: "run" | "check") {
     const output: Output = error ? { error, tests: [] } : { tests };
     if (kind === "check" && !error) {
       const hidden = await judge(question, code, question.hiddenTests, run);
-      output.hidden = { passed: countPassed(hidden), total: hidden.length };
-      const solved = countPassed(tests) === tests.length && output.hidden.passed === hidden.length;
+      output.tests = [...tests, ...hidden];
+      const solved = countPassed(output.tests) === output.tests.length;
       // Edited while the check was running? Then this result is for older code.
       if (codeFor(get(), question) === code) {
-        const before = get().status[question.id];
         set((s) => ({
           status: { ...s.status, [question.id]: solved ? "solved" : "tried" },
-          solvedAt: solved && before !== "solved" ? { ...s.solvedAt, [question.id]: testClock() } : s.solvedAt,
+          solvedAt: solved ? { ...s.solvedAt, [question.id]: testClock() } : s.solvedAt,
         }));
       }
     }
     set((s) => ({ outputs: { ...s.outputs, [question.id]: output } }));
     if (get().phase === "running") {
-      const passed = countPassed(tests) + (output.hidden?.passed ?? 0);
-      const total = tests.length + (output.hidden?.total ?? 0);
-      record({ type: kind === "run" ? "ran" : "checked", questionId: question.id, result: error ? "error" : `${passed} of ${total} tests passed`, ...(error && { error: error.slice(0, MAX_ERROR) }) });
+      record({ type: kind === "run" ? "ran" : "checked", questionId: question.id, result: error ? "error" : `${countPassed(output.tests)} of ${output.tests.length} tests passed`, ...(error && { error: error.slice(0, MAX_ERROR) }) });
+      // Solved: move on at once, so the answer doesn't stay on the screen.
+      if (isLocked(question.id) && get().currentId === question.id) {
+        const next = nextOpen(get(), question.id, 1) ?? get().questions.find((q) => !isLocked(q.id));
+        if (next) openQuestion(next.id);
+      }
     }
   } catch (e) {
     set({ problem: e instanceof Error ? e.message : String(e) });

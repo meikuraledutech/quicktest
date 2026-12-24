@@ -1,8 +1,8 @@
 import { beforeEach, expect, it, vi } from "vitest";
+import { isOlder, VERSION } from "@/version";
 import { SAMPLE_QUESTIONS } from "./sampleQuestions";
 
-const saved = new Map<string, string>();
-const TEST_ROW = { $id: "t1", title: "My test", minutes: 180, idleAfterMinutes: 2, position: 1 };
+const TEST_ROW = { $id: "t1", title: "My test", minutes: 180, idleAfterMinutes: 2, position: 1, minVersion: "0.1.0" };
 const LOADED = { id: "t1", title: "My test", minutes: 180, idleAfterMinutes: 2, questions: SAMPLE_QUESTIONS };
 const row = ({ id, tests, hiddenTests, ...rest }: (typeof SAMPLE_QUESTIONS)[number]) => ({
   $id: id, ...rest, tests: JSON.stringify(tests), hiddenTests: JSON.stringify(hiddenTests),
@@ -21,27 +21,21 @@ async function open() {
 }
 
 beforeEach(() => {
-  saved.clear();
   asked.length = 0;
   vi.spyOn(console, "warn").mockImplementation(() => {});
-  vi.stubGlobal("localStorage", {
-    getItem: (k: string) => saved.get(k) ?? null,
-    setItem: (k: string, v: string) => void saved.set(k, v),
-  });
 });
 
-it("loads the test with its own questions, and keeps it for when there is no internet", async () => {
+it("loads the test with its own questions, and not without internet", async () => {
   online(SAMPLE_QUESTIONS.map(row));
   const first = await open();
   expect(first.loadedTest.state.test).toBeNull();
   await first.loadTest();
-  expect(first.loadedTest.state).toEqual({ test: LOADED, loading: false, problem: null });
+  expect(first.loadedTest.state).toEqual({ test: LOADED, loading: false, problem: null, needs: null });
   expect(asked[1]).toContain('{"method":"equal","attribute":"testId","values":["t1"]}');
 
   vi.stubGlobal("fetch", async () => Promise.reject(new TypeError("offline")));
-  const second = await open();
-  await second.loadTest();
-  expect(second.loadedTest.state).toEqual({ test: LOADED, loading: false, problem: "offline" });
+  await first.loadTest(); // the start screen again
+  expect(first.loadedTest.state).toEqual({ test: null, loading: false, problem: "offline", needs: null });
 });
 
 it("refuses a test that is missing, has no time limit or has no questions", async () => {
@@ -57,7 +51,6 @@ it("refuses a test that is missing, has no time limit or has no questions", asyn
     expect(loadedTest.state.test).toBeNull();
     expect(loadedTest.state.problem).toContain(problem);
   }
-  expect(saved.size).toBe(0);
 });
 
 it("names the question with a mistake, instead of leaving it out", async () => {
@@ -69,14 +62,17 @@ it("names the question with a mistake, instead of leaving it out", async () => {
     expect(loadedTest.state.test).toBeNull();
     expect(loadedTest.state.problem).toContain(`Question "${bad.$id}" has a mistake`);
   }
-  expect(saved.size).toBe(0);
 });
 
-it("ignores saved data that isn't a test", async () => {
-  const attempt = JSON.stringify({ state: { phase: "running", code: {} }, version: 1 }); // from an early version
-  for (const key of ["quicktest.test", "quicktest.loadedTest"]) saved.set(key, attempt);
-  expect((await open()).loadedTest.state.test).toBeNull();
-  saved.set("quicktest.loadedTest", "{");
-  expect((await open()).loadedTest.state.test).toBeNull();
-  expect(saved.get("quicktest.test")).toBe(attempt);
+it("gives the test only to an app that is new enough", async () => {
+  const notice = { ...TEST_ROW, $id: "old-version", position: 0, minVersion: null }; // for apps that don't check
+  for (const [minVersion, needs] of [[VERSION, null], ["0.0.9", null], ["99.0.0", "99.0.0"]] as const) {
+    online(SAMPLE_QUESTIONS.map(row), [notice, { ...TEST_ROW, minVersion }]);
+    const { loadedTest, loadTest } = await open();
+    await loadTest();
+    expect(loadedTest.state.needs).toBe(needs);
+    expect(loadedTest.state.test).toEqual(needs ? null : LOADED);
+  }
+  expect(isOlder("0.9.0", "0.10.0")).toBe(true);
+  expect(isOlder("0.10.0", "0.9.0")).toBe(false);
 });

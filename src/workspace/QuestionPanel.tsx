@@ -3,14 +3,14 @@ import { Markdown } from "@/components/Markdown";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { Question } from "@/content/types";
-import { openQuestion, useQuestions } from "@/test/store";
+import { nextOpen, openQuestion, useQuestions, useTest } from "@/test/store";
 import { showAnswer, showArgs } from "./show";
 
 export function QuestionPanel({ question }: { question: Question }) {
   const questions = useQuestions();
   const index = questions.indexOf(question);
-  const previous = questions[index - 1];
-  const next = questions[index + 1];
+  const previous = useTest((s) => nextOpen(s, question.id, -1));
+  const next = useTest((s) => nextOpen(s, question.id, 1));
   return (
     <section aria-label="Question" className="flex h-full flex-col">
       <div key={question.id} className="flex-1 space-y-4 overflow-y-auto p-4">
@@ -34,10 +34,10 @@ export function QuestionPanel({ question }: { question: Question }) {
         ))}
       </div>
       <div className="flex justify-between border-t p-2">
-        <Button variant="ghost" disabled={!previous} onClick={() => openQuestion(previous.id)}>
+        <Button variant="ghost" disabled={!previous} onClick={() => previous && openQuestion(previous.id)}>
           <CaretLeftIcon /> Previous
         </Button>
-        <Button variant="ghost" disabled={!next} onClick={() => openQuestion(next.id)}>
+        <Button variant="ghost" disabled={!next} onClick={() => next && openQuestion(next.id)}>
           Next <CaretRightIcon />
         </Button>
       </div>

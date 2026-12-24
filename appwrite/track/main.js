@@ -9,6 +9,8 @@ const CORS = {
 };
 const MAX_CODE = 500_000;
 const DAY = 86_400_000;
+/** The oldest app that may report. Apps before 0.2.0 don't send their version. */
+const MIN_VERSION = "0.2.0";
 
 const text = (max, pattern = /^/) => (v) => typeof v === "string" && v.length <= max && pattern.test(v);
 const whole = (max) => (v) => Number.isInteger(v) && v >= 0 && v <= max;
@@ -80,6 +82,7 @@ const isPage = (p) =>
 /** The row to save, or what's wrong with it. */
 export function check(body) {
   if (!body || !text(36, /^[a-f0-9]{32}$/)(body.id)) return { problem: "id" };
+  if (!text(20, /^\d+\.\d+\.\d+$/)(body.version) || body.version.localeCompare(MIN_VERSION, "en", { numeric: true }) < 0) return { problem: "version" };
   const report = { name: "", finishedAt: null, ...body }; // older apps don't send these
   const row = {};
   for (const [name, right] of Object.entries(COLUMNS)) {

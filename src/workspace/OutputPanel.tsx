@@ -22,12 +22,20 @@ function Row({ label, children, bad }: { label: string; children: string; bad?: 
   );
 }
 
+const RESULT: Record<CaseOutcome["status"], string> = {
+  pass: "passed",
+  wrong: "wrong answer",
+  error: "error",
+  timeout: "stopped after 5 seconds",
+  skipped: "not run, because an earlier test stopped the code",
+};
+
 function Case({ question, test, outcome, number }: { question: Question; test: TestCase; outcome: CaseOutcome; number: number }) {
   return (
     <li className="space-y-2 py-3">
       <p className="flex items-center gap-2 text-sm font-medium">
         <Mark ok={outcome.status === "pass"} />
-        Test {number}: {outcome.status === "pass" ? "passed" : "wrong answer"}
+        Test {number}: {RESULT[outcome.status]}
       </p>
       <dl className="grid grid-cols-[5.5rem_1fr] gap-x-3 gap-y-1 pl-6 text-xs">
         <Row label="Input">{showArgs(question, test)}</Row>
@@ -37,6 +45,7 @@ function Case({ question, test, outcome, number }: { question: Question; test: T
             {showAnswer(question, JSON.parse(outcome.got) as Json)}
           </Row>
         )}
+        {outcome.error && <Row label="Error" bad>{outcome.error}</Row>}
         {outcome.stdout && !question.printed && <Row label="Printed">{outcome.stdout.trimEnd()}</Row>}
       </dl>
     </li>
@@ -45,6 +54,7 @@ function Case({ question, test, outcome, number }: { question: Question; test: T
 
 export function OutputPanel({ question }: { question: Question }) {
   const output = useTest((s) => s.outputs[question.id]);
+  const cases = [...question.tests, ...question.hiddenTests];
   const busy = useTest((s) => s.busy);
   const problem = useTest((s) => s.problem);
   return (
@@ -73,19 +83,13 @@ export function OutputPanel({ question }: { question: Question }) {
           </p>
         ) : output ? (
           <ul className="divide-y">
-            {output.hidden && (
-              <li className="flex items-center gap-2 py-3 text-sm font-medium">
-                <Mark ok={output.hidden.passed === output.hidden.total} />
-                Hidden tests: {output.hidden.passed} of {output.hidden.total} passed
-              </li>
-            )}
             {output.tests.map((outcome, i) => (
-              <Case key={i} question={question} test={question.tests[i]} outcome={outcome} number={i + 1} />
+              <Case key={i} question={question} test={cases[i]} outcome={outcome} number={i + 1} />
             ))}
           </ul>
         ) : (
           <p className="py-3 text-sm text-muted-foreground">
-            Run tries your code on the examples. Check also runs the hidden tests.
+            Run tries your code on the examples. Check also runs the hidden tests, and shows them here.
           </p>
         )}
       </div>

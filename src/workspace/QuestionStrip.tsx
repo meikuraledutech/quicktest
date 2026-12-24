@@ -3,7 +3,7 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { openQuestion, useQuestions, useTest } from "@/test/store";
 import { cn } from "@/lib/utils";
 
-const LABEL = { solved: "done", tried: "started", none: "not started" };
+const LABEL = { solved: "solved and locked", tried: "started", none: "not started" };
 
 /** With many questions, Next can open one whose number is out of view. */
 const showInStrip = (button: HTMLElement | null) => button?.scrollIntoView({ block: "nearest" });
@@ -26,12 +26,13 @@ export function QuestionStrip() {
             title={label}
             aria-label={label}
             aria-current={current || undefined}
+            disabled={state === "solved"}
             onClick={() => openQuestion(q.id)}
             className={cn(
-              "relative flex size-9 shrink-0 cursor-pointer items-center justify-center text-sm tabular-nums outline-none hover:bg-muted focus-visible:ring-1 focus-visible:ring-ring",
+              "relative flex size-9 shrink-0 cursor-pointer items-center justify-center text-sm tabular-nums outline-none enabled:hover:bg-muted disabled:cursor-not-allowed focus-visible:ring-1 focus-visible:ring-ring",
               state === "none" && "text-muted-foreground",
               state === "solved" && "text-primary dark:text-sidebar-primary",
-              current && "bg-primary text-primary-foreground hover:bg-primary dark:text-primary-foreground",
+              current && "bg-primary text-primary-foreground enabled:hover:bg-primary dark:text-primary-foreground",
             )}
           >
             {state === "solved" ? <HugeiconsIcon icon={Tick02Icon} strokeWidth={2.5} className="solved-tick size-6" /> : i + 1}
