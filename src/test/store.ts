@@ -4,8 +4,7 @@ import { runCase } from "@/python/runner";
 import { examMode } from "@/guard/examMode";
 import { movedHere } from "@/lib/savedState";
 import { NO_WARNINGS, type LeaveType, type WarningCounts, type WarningType } from "@/guard/warningTypes";
-import { cleanName, cleanRoll, setStudent, student } from "@/student/student";
-import { UPDATE_NOTICE } from "@/version";
+import { cleanName, cleanRoll, SAVES, setStudent, student } from "@/student/student";
 import { noteWriting, retypeLeave, type HistoryEvent } from "./history";
 import { countPassed, firstError, judge, type CaseOutcome } from "./judge";
 
@@ -80,14 +79,13 @@ const fresh: TestState = {
 };
 
 /** Each student's attempt is saved apart, so sharing a computer is safe. */
-const saveName = (roll: string) => `quicktest.attempt.${roll}`;
+const saveName = (roll: string) => `${SAVES}.attempt.${roll}`;
 /** Apart from the attempt, which is saved at every key press: the questions are long and don't change. */
-const questionsName = (roll: string) => `quicktest.attemptQuestions.${roll}`;
+const questionsName = (roll: string) => `${SAVES}.attemptQuestions.${roll}`;
 
 function load(roll: string | null): TestState {
   try {
     const saved = JSON.parse((roll && localStorage.getItem(saveName(roll))) || "{}") as Partial<TestState>;
-    if (saved.testId === UPDATE_NOTICE) return fresh; // started in an old app, which has been updated since
     return { ...fresh, ...saved, questions: loadOwnQuestions(roll) };
   } catch {
     return fresh;

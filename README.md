@@ -93,7 +93,7 @@ Each row of the `tests` table is one test. Its row ID is what questions use to s
 | `position` | Which test comes first, smallest first |
 | `minVersion` | The oldest app that may take it, such as `0.2.0`. The app skips tests without one |
 
-The app gives the first test whose row has the **Read** permission for **Any**. Each student has one attempt on a computer, so someone who finished a test there can't start the next one under the same roll number.
+The app gives the first test whose row has the **Read** permission for **Any**. Each student has one attempt on a computer, so someone who finished a test there can't start the next one under the same roll number. To give everyone a fresh attempt, change the number in `SAVES` in `src/student/student.ts`, make a new build and block the older ones.
 
 ### Blocking old versions
 

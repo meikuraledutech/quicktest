@@ -25,7 +25,7 @@ class TooOld extends Error {
 
 interface TestRow extends Omit<Test, "id" | "questions"> {
   $id: string;
-  /** The oldest app that may take it. Tests without one are for older apps: see UPDATE_NOTICE. */
+  /** The oldest app that may take it. Tests without one are for older apps: see "Blocking old versions" in README.md. */
   minVersion: string | null;
 }
 

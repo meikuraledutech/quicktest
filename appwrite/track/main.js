@@ -9,8 +9,9 @@ const CORS = {
 };
 const MAX_CODE = 500_000;
 const DAY = 86_400_000;
-/** The oldest app that may report. Apps before 0.2.0 don't send their version. */
-const MIN_VERSION = "0.2.0";
+/** The oldest app that may report. Apps before 0.2.0 don't send their version. 0.2.0 can send attempts from
+ *  before the retest. */
+const MIN_VERSION = "0.2.1";
 
 const text = (max, pattern = /^/) => (v) => typeof v === "string" && v.length <= max && pattern.test(v);
 const whole = (max) => (v) => Number.isInteger(v) && v >= 0 && v <= max;

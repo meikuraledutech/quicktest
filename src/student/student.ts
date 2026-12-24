@@ -2,8 +2,11 @@
 
 import { createStore, useSelector } from "@tanstack/react-store";
 
-const KEY = "quicktest.student";
-const NAME_KEY = "quicktest.studentName";
+/** Starts the names of the saved student and attempts. Change the number to give everyone a fresh attempt:
+ *  what was saved under the old one stays on the computer, but is never opened or sent again. */
+export const SAVES = "quicktest.round2";
+const KEY = `${SAVES}.student`;
+const NAME_KEY = `${SAVES}.studentName`;
 
 export const student = createStore<{ roll: string | null; name: string }>({
   roll: localStorage.getItem(KEY),

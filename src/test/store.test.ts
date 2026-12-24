@@ -32,10 +32,10 @@ it("needs a name, and keeps it in capitals until signing out", () => {
   for (const name of ["Priya S.", "D'Souza", "பிரியா"]) expect(student.signInProblem(name, "22cs045", "22cs045")).toBeNull();
   store.signIn("z26", "  priya   s. ");
   expect(student.student.state).toEqual({ roll: "Z26", name: "PRIYA S." });
-  expect(saved.get("quicktest.studentName")).toBe("PRIYA S.");
+  expect(saved.get("quicktest.round2.studentName")).toBe("PRIYA S.");
   store.signOut();
   expect(student.student.state).toEqual({ roll: null, name: "" });
-  expect(saved.has("quicktest.studentName")).toBe(false);
+  expect(saved.has("quicktest.round2.studentName")).toBe(false);
 });
 
 it("keeps each student's attempt apart", () => {
@@ -155,7 +155,7 @@ it("keeps the questions a test started with, apart from the attempt", () => {
   const order = store.test.state.questions;
   store.startTest(testOf([third])); // already started
   store.restoreQuestions(testOf([third])); // nothing is missing
-  expect(saved.get("quicktest.attempt.I09")).not.toContain("hiddenTests");
+  expect(saved.get("quicktest.round2.attempt.I09")).not.toContain("hiddenTests");
   store.signOut();
   store.signIn("j10");
   expect(store.test.state.questions).toEqual([]);
@@ -172,7 +172,7 @@ it("lets a started test get lost questions back, with its code", () => {
   store.startTest(SAMPLE);
   store.openQuestion("two-sum");
   store.setCode("two-sum", "mine");
-  saved.delete("quicktest.attemptQuestions.K11");
+  saved.delete("quicktest.round2.attemptQuestions.K11");
   store.signIn("k11");
   expect(store.test.state.questions).toEqual([]);
   store.restoreQuestions(SAMPLE);
@@ -205,8 +205,15 @@ it("uses the test's own title, time limit and idle limit, and keeps them", () =>
   expect(summarize(store.test.state.history)).toMatchObject({ totalMs: 180 * MIN, idleMs: 171 * MIN, activeMs: 9 * MIN });
 });
 
-it("gives a fresh attempt after an update to someone who started the update notice", () => {
-  saved.set("quicktest.attempt.Q14", JSON.stringify({ testId: "old-version", phase: "done" }));
-  store.signIn("q14");
-  expect(store.test.state).toMatchObject({ testId: "", phase: "start" });
+it("gives a fresh attempt to someone with one from an older app, and leaves the old one alone", async () => {
+  const old = JSON.stringify({ attemptId: "a".repeat(32), testId: "t1", phase: "done", code: { "two-sum": "old" } });
+  saved.set("quicktest.student", "P13");
+  saved.set("quicktest.attempt.P13", old);
+  vi.resetModules(); // the app opens
+  const { student: signedIn } = await import("@/student/student");
+  const { test, signIn } = await import("./store");
+  expect(signedIn.state.roll).toBeNull();
+  signIn("p13");
+  expect(test.state).toMatchObject({ phase: "start", attemptId: "", code: {} });
+  expect(saved.get("quicktest.attempt.P13")).toBe(old);
 });
